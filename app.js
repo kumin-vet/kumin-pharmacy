@@ -52,6 +52,10 @@ const saleProductMicButton = document.querySelector('#saleProductMicButton');
 const saleProductValue = document.querySelector('#saleProduct');
 const saleProductSuggestions = document.querySelector('#saleProductSuggestions');
 const saleProductHint = document.querySelector('#saleProductHint');
+const saleUnitCostInput = document.querySelector('#saleUnitCost');
+const saleUnitCostEditButton = document.querySelector('#saleUnitCostEdit');
+let editingCostProductId = null;
+let saleUnitCostState = { editing: false, baseCost: null, baseStatus: '', overrideCost: null, productCode: '' };
 const recentProductStorageKey = 'pharmacy-recent-products';
 const saleDate = document.querySelector('#saleDate');
 const salePetSearch = document.querySelector('#salePetSearch');
@@ -520,22 +524,62 @@ function prepareInventoryLedger() {
   renderProducts(productSearch.value);
 }
 
-function renderCostLookup(keyword = '') {
+function parseUnitCostValue(raw) {
+  const cleaned = String(raw ?? '').replace(/[,\s원]/g, '');
+  if (!cleaned) return null;
+  const value = Number(cleaned);
+  if (!Number.isFinite(value) || value < 0 || value > 100000000) return null;
+  return Math.round(value * 100) / 100;
+}
+
+async function saveProductUnitCost(productId, unitCost) {
+  const headers = { apikey: config.supabasePublishableKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  const rpcResponse = await fetch(`${config.supabaseUrl}/rest/v1/rpc/rpc_update_product_cost`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ p_product_id: productId, p_unit_cost: unitCost })
+  });
+  let savedCost = unitCost;
+  if (rpcResponse.ok) {
+    const body = await rpcResponse.json().catch(() => unitCost);
+    if (body != null && Number.isFinite(Number(body))) savedCost = Number(body);
+  } else if (rpcResponse.status === 404) {
+    const fallback = await fetch(`${config.supabaseUrl}/rest/v1/product_costs?on_conflict=product_id`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ product_id: productId, purchase_price: unitCost, updated_at: new Date().toISOString() })
+    });
+    if (!fallback.ok) throw new Error('매입단가를 저장하지 못했습니다. 관리자 로그인 상태를 확인해 주세요.');
+  } else {
+    throw new Error([401, 403].includes(rpcResponse.status) ? '원가 수정은 관리자 계정으로만 할 수 있습니다.' : '매입단가를 저장하지 못했습니다. 숫자를 확인해 주세요.');
+  }
+  const target = products.find((item) => item.id === productId);
+  if (target) {
+    const prev = getProductCost(target) || {};
+    target.product_costs = { ...prev, purchase_price: savedCost, updated_at: new Date().toISOString() };
+  }
+  return savedCost;
+}
+
+function renderCostLookup(keyword = '', statusNote = '') {
   const query = keyword.trim();
   if (!query) {
+    editingCostProductId = null;
     costLookupTableWrap.hidden = true;
     costLookupMessage.hidden = false;
-    costLookupMessage.textContent = '상품명이나 초성을 입력하거나 마이크를 눌러 말하면 매입단가를 보여드립니다.';
+    costLookupMessage.textContent = statusNote || '상품명이나 초성을 입력하거나 마이크를 눌러 말하면 매입단가를 보여드립니다.';
     return;
   }
   const matched = products.filter((product) => matchesProduct(product, query)).slice(0, 30);
   if (!matched.length) {
+    editingCostProductId = null;
     costLookupTableWrap.hidden = true;
     costLookupMessage.hidden = false;
     costLookupMessage.textContent = '일치하는 상품이 없습니다. 상품명이나 초성을 다시 입력해 주세요.';
     return;
   }
-  costLookupMessage.hidden = true;
+  costLookupMessage.hidden = !statusNote;
+  if (statusNote) costLookupMessage.textContent = statusNote;
   costLookupTableWrap.hidden = false;
   costLookupRows.replaceChildren(...matched.map((product) => {
     const cost = getProductCost(product);
@@ -544,9 +588,70 @@ function renderCostLookup(keyword = '') {
     const listPriceText = cost?.list_price != null ? `${Number(cost.list_price).toLocaleString('ko-KR')}원` : '—';
     const enteredText = cost ? (cost.updated_at ? cost.updated_at.slice(0, 10) : '최초 등록값(일자 미확인)') : '—';
     const row = document.createElement('tr');
-    [product.name, supplierName, priceText, listPriceText, enteredText].forEach((value) => {
-      const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
-    });
+    const isEditing = editingCostProductId === product.id;
+
+    const nameCell = document.createElement('td'); nameCell.textContent = product.name;
+    const supplierCell = document.createElement('td'); supplierCell.textContent = supplierName;
+    const priceCell = document.createElement('td');
+    const listCell = document.createElement('td'); listCell.textContent = listPriceText;
+    const dateCell = document.createElement('td'); dateCell.textContent = enteredText;
+    const actionCell = document.createElement('td');
+
+    if (isEditing) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.inputMode = 'numeric';
+      input.className = 'cost-inline-input';
+      input.setAttribute('aria-label', `${product.name} 매입단가`);
+      input.value = cost?.purchase_price != null ? String(cost.purchase_price) : '';
+      priceCell.append(input);
+
+      const actions = document.createElement('div');
+      actions.className = 'cost-lookup-actions';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button'; saveBtn.className = 'login-button cost-save-btn'; saveBtn.textContent = '저장';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button'; cancelBtn.className = 'msg-choice cost-cancel-btn'; cancelBtn.textContent = '취소';
+
+      const commitInline = async () => {
+        const parsed = parseUnitCostValue(input.value);
+        if (parsed == null) {
+          costLookupMessage.hidden = false;
+          costLookupMessage.textContent = '매입단가는 0원 이상의 숫자로 입력해 주세요.';
+          input.focus();
+          return;
+        }
+        saveBtn.disabled = true; cancelBtn.disabled = true; saveBtn.textContent = '저장 중…';
+        try {
+          const saved = await saveProductUnitCost(product.id, parsed);
+          editingCostProductId = null;
+          renderCostLookup(costLookupSearch.value, `${product.name} 매입단가를 ${saved.toLocaleString('ko-KR')}원으로 수정했습니다.`);
+          renderProducts(productSearch.value);
+          if (saleProductValue.value === product.code) setSaleUnitCost(saved);
+        } catch (error) {
+          costLookupMessage.hidden = false;
+          costLookupMessage.textContent = error.message;
+          saveBtn.disabled = false; cancelBtn.disabled = false; saveBtn.textContent = '저장';
+        }
+      };
+      saveBtn.addEventListener('click', commitInline);
+      cancelBtn.addEventListener('click', () => { editingCostProductId = null; renderCostLookup(costLookupSearch.value); });
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); commitInline(); }
+        else if (event.key === 'Escape') { event.preventDefault(); editingCostProductId = null; renderCostLookup(costLookupSearch.value); }
+      });
+      actions.append(saveBtn, cancelBtn);
+      actionCell.append(actions);
+      queueMicrotask(() => { input.focus(); input.select(); });
+    } else {
+      priceCell.textContent = priceText;
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button'; editBtn.className = 'link-button cost-edit-btn'; editBtn.textContent = '수정';
+      editBtn.addEventListener('click', () => { editingCostProductId = product.id; renderCostLookup(costLookupSearch.value); });
+      actionCell.append(editBtn);
+    }
+
+    row.append(nameCell, supplierCell, priceCell, listCell, dateCell, actionCell);
     return row;
   }));
 }
@@ -1459,6 +1564,148 @@ function closeProductSuggestions() {
   saleProductSearch.removeAttribute('aria-activedescendant');
 }
 
+const UNREGISTERED_PRODUCT_NOTICE = '등록되지 않은 상품입니다. 입고 관리에서 해당 상품명과 단가를 먼저 등록하고 사용해 주세요.';
+
+function setSaleProductHint(text, isWarning = false) {
+  saleProductHint.textContent = text;
+  saleProductHint.classList.toggle('is-warning', Boolean(isWarning));
+}
+
+function syncSaleUnitCostButton() {
+  if (!saleUnitCostEditButton) return;
+  const isAdmin = currentProfile?.role === 'admin';
+  const hasProduct = Boolean(saleProductValue.value);
+  saleUnitCostEditButton.hidden = !isAdmin;
+  saleUnitCostEditButton.disabled = !isAdmin || !hasProduct || saleUnitCostState.baseStatus === 'loading';
+  saleUnitCostEditButton.textContent = saleUnitCostState.editing ? '수정 완료' : '원가 수정';
+  saleUnitCostEditButton.classList.toggle('is-active', saleUnitCostState.editing);
+}
+
+function lockSaleUnitCostDisplay(cost, status = '', { modified = false } = {}) {
+  if (!saleUnitCostInput) return;
+  saleUnitCostState.editing = false;
+  saleUnitCostInput.readOnly = true;
+  saleUnitCostInput.setAttribute('aria-readonly', 'true');
+  saleUnitCostInput.classList.remove('is-editing');
+  saleUnitCostInput.classList.toggle('is-modified', Boolean(modified));
+  if (cost != null && cost !== '' && Number.isFinite(Number(cost))) {
+    saleUnitCostInput.value = `${Number(cost).toLocaleString('ko-KR')}원`;
+    saleUnitCostInput.classList.remove('is-muted');
+  } else if (status === 'loading') {
+    saleUnitCostInput.value = '확인 중…';
+    saleUnitCostInput.classList.add('is-muted');
+  } else if (status === 'unregistered') {
+    saleUnitCostInput.value = '미등록';
+    saleUnitCostInput.classList.add('is-muted');
+  } else {
+    saleUnitCostInput.value = '—';
+    saleUnitCostInput.classList.add('is-muted');
+  }
+  syncSaleUnitCostButton();
+}
+
+function setSaleUnitCost(cost, status = '') {
+  const numeric = cost != null && cost !== '' && Number.isFinite(Number(cost)) ? Number(cost) : null;
+  saleUnitCostState = {
+    editing: false,
+    baseCost: numeric,
+    baseStatus: status,
+    overrideCost: null,
+    productCode: saleProductValue.value || ''
+  };
+  lockSaleUnitCostDisplay(numeric, status, { modified: false });
+}
+
+function startSaleUnitCostEdit() {
+  if (currentProfile?.role !== 'admin' || !saleProductValue.value || !saleUnitCostInput) return;
+  saleUnitCostState.editing = true;
+  saleUnitCostInput.readOnly = false;
+  saleUnitCostInput.setAttribute('aria-readonly', 'false');
+  saleUnitCostInput.classList.remove('is-muted', 'is-modified');
+  saleUnitCostInput.classList.add('is-editing');
+  const currentVal = saleUnitCostState.overrideCost ?? saleUnitCostState.baseCost;
+  saleUnitCostInput.value = currentVal != null ? String(currentVal) : '';
+  syncSaleUnitCostButton();
+  setSaleProductHint('원가를 입력한 뒤 "수정 완료"(또는 Enter)를 누르세요. 판매 등록 시 마진과 기준 원가에 함께 반영됩니다.');
+  saleUnitCostInput.focus();
+  saleUnitCostInput.select();
+}
+
+function cancelSaleUnitCostEdit() {
+  if (!saleUnitCostState.editing) return;
+  if (saleUnitCostState.overrideCost != null) {
+    lockSaleUnitCostDisplay(saleUnitCostState.overrideCost, '', { modified: true });
+  } else {
+    lockSaleUnitCostDisplay(saleUnitCostState.baseCost, saleUnitCostState.baseStatus, { modified: false });
+  }
+}
+
+function commitSaleUnitCostEdit() {
+  if (!saleUnitCostState.editing || !saleUnitCostInput) return true;
+  const parsed = parseUnitCostValue(saleUnitCostInput.value);
+  if (parsed == null) {
+    setSaleProductHint('원가는 0원 이상의 숫자로 입력해 주세요.', true);
+    saleUnitCostInput.focus();
+    saleUnitCostInput.select();
+    return false;
+  }
+  if (saleUnitCostState.baseCost != null && parsed === Number(saleUnitCostState.baseCost)) {
+    saleUnitCostState.overrideCost = null;
+    lockSaleUnitCostDisplay(parsed, '', { modified: false });
+    setSaleProductHint(`기존 원가(${parsed.toLocaleString('ko-KR')}원)를 그대로 사용합니다.`);
+  } else {
+    saleUnitCostState.overrideCost = parsed;
+    lockSaleUnitCostDisplay(parsed, '', { modified: true });
+    setSaleProductHint(`원가를 ${parsed.toLocaleString('ko-KR')}원으로 변경했습니다. 판매 등록 시 이번 판매 마진과 기준 원가에 함께 반영됩니다.`);
+  }
+  return true;
+}
+
+if (saleUnitCostEditButton) {
+  saleUnitCostEditButton.addEventListener('click', () => {
+    if (saleUnitCostState.editing) commitSaleUnitCostEdit();
+    else startSaleUnitCostEdit();
+  });
+}
+
+if (saleUnitCostInput) {
+  saleUnitCostInput.addEventListener('keydown', (event) => {
+    if (!saleUnitCostState.editing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (commitSaleUnitCostEdit()) document.querySelector('#addSaleItem').focus();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelSaleUnitCostEdit();
+    }
+  });
+}
+
+async function loadSaleUnitCost(product) {
+  if (!product) { setSaleUnitCost(null); return; }
+  const knownCost = getProductCost(product)?.purchase_price;
+  if (knownCost != null && Number.isFinite(Number(knownCost))) {
+    setSaleUnitCost(knownCost);
+    return;
+  }
+  if (currentProfile?.role !== 'admin') {
+    setSaleUnitCost(null);
+    return;
+  }
+  setSaleUnitCost(null, 'loading');
+  try {
+    const rows = await apiAll(`purchase_items?select=unit_cost&product_id=eq.${product.id}&order=id.desc&limit=1`);
+    if (saleProductValue.value !== product.code) return;
+    if (rows[0]?.unit_cost != null && Number.isFinite(Number(rows[0].unit_cost))) {
+      setSaleUnitCost(rows[0].unit_cost);
+    } else {
+      setSaleUnitCost(null, 'unregistered');
+    }
+  } catch {
+    if (saleProductValue.value === product.code) setSaleUnitCost(null, 'unregistered');
+  }
+}
+
 function selectSaleProduct(product) {
   saleProductValue.value = product.code;
   saleProductSearch.value = product.name;
@@ -1467,17 +1714,32 @@ function selectSaleProduct(product) {
   const stockText = `현재 재고 ${product.product_stock?.[0]?.quantity ?? '—'}개`;
   if (hasPrice) {
     document.querySelector('#salePrice').value = product.sale_price;
-    saleProductHint.textContent = `${product.code} · ${Number(product.sale_price).toLocaleString('ko-KR')}원 · ${stockText}`;
+    setSaleProductHint(`${product.code} · ${Number(product.sale_price).toLocaleString('ko-KR')}원 · ${stockText}`);
   } else if (listPrice != null) {
     document.querySelector('#salePrice').value = listPrice;
-    saleProductHint.textContent = `${product.code} · 공항가격 ${Number(listPrice).toLocaleString('ko-KR')}원을 제안가격으로 채웠습니다. 다르면 고쳐서 입력하세요. · ${stockText}`;
+    setSaleProductHint(`${product.code} · 공항가격 ${Number(listPrice).toLocaleString('ko-KR')}원을 제안가격으로 채웠습니다. 다르면 고쳐서 입력하세요. · ${stockText}`);
   } else {
     document.querySelector('#salePrice').value = '';
-    saleProductHint.textContent = `${product.code} · 판매가가 등록되어 있지 않습니다. 판매가를 입력해 주세요. · ${stockText}`;
+    setSaleProductHint(`${product.code} · 판매가가 등록되어 있지 않습니다. 판매가를 입력해 주세요. · ${stockText}`);
   }
+  loadSaleUnitCost(product);
   closeProductSuggestions();
   document.querySelector('#saleQuantity').focus();
   document.querySelector('#saleQuantity').select();
+}
+
+function createGoPurchasesButton() {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'suggestion-go-purchase';
+  button.textContent = '입고 관리로 이동해 상품·단가 등록하기';
+  button.addEventListener('mousedown', (event) => event.preventDefault());
+  button.addEventListener('click', () => {
+    closeProductSuggestions();
+    document.querySelector('.sidebar .nav-button[data-view="purchases"]')?.click();
+    document.querySelector('#purchaseProductSearch')?.focus();
+  });
+  return button;
 }
 
 function renderProductSuggestions(keyword = '') {
@@ -1489,9 +1751,14 @@ function renderProductSuggestions(keyword = '') {
   if (!suggested.length) {
     const empty = document.createElement('p');
     empty.className = 'suggestion-empty';
-    empty.textContent = '일치하는 상품이 없습니다. 상품명, 코드 또는 초성을 다시 입력하세요. 없는 상품이면 아래 버튼으로 새로 등록할 수 있어요.';
-    saleProductSuggestions.append(empty, createQuickAddOpenButton());
+    empty.textContent = '일치하는 상품이 없습니다. 등록되지 않은 상품은 입고 관리에서 해당 상품명과 단가를 먼저 등록하고 사용해 주세요.';
+    if (currentProfile?.role === 'admin') {
+      saleProductSuggestions.append(empty, createGoPurchasesButton(), createQuickAddOpenButton());
+    } else {
+      saleProductSuggestions.append(empty, createQuickAddOpenButton());
+    }
     saleProductSuggestions.hidden = false;
+    if (keyword.trim()) setSaleProductHint(UNREGISTERED_PRODUCT_NOTICE, true);
     return;
   }
 
@@ -1511,7 +1778,7 @@ function renderProductSuggestions(keyword = '') {
   });
   saleProductSuggestions.append(createQuickAddOpenButton());
   saleProductSuggestions.hidden = false;
-  saleProductHint.textContent = keyword.trim() ? `${suggested.length}개 상품을 찾았습니다. ↑↓와 Enter로도 선택할 수 있습니다.` : '최근 선택 상품과 추천 상품입니다. 상품명·코드·초성으로 찾을 수 있습니다.';
+  setSaleProductHint(keyword.trim() ? `${suggested.length}개 상품을 찾았습니다. ↑↓와 Enter로도 선택할 수 있습니다.` : '최근 선택 상품과 추천 상품입니다. 상품명·코드·초성으로 찾을 수 있습니다.');
 }
 
 function moveSuggestion(step) {
@@ -3119,7 +3386,16 @@ function renderSale() {
   const total = saleItems.reduce((sum, item) => sum + item.sale_price * item.quantity, 0);
   rows.replaceChildren(...saleItems.map((item, index) => {
     const row = document.createElement('tr');
-    [item.name, countText(item.quantity), `${(item.sale_price * item.quantity).toLocaleString('ko-KR')}원`, item.petLabel || '—'].forEach((value) => {
+    const nameCell = document.createElement('td');
+    nameCell.textContent = item.name;
+    if (item.unitCostOverride != null) {
+      const note = document.createElement('small');
+      note.className = 'sale-cost-note';
+      note.textContent = `원가 수정: ${Number(item.unitCostOverride).toLocaleString('ko-KR')}원`;
+      nameCell.append(note);
+    }
+    row.append(nameCell);
+    [countText(item.quantity), `${(item.sale_price * item.quantity).toLocaleString('ko-KR')}원`, item.petLabel || '—'].forEach((value) => {
       const cell = document.createElement('td'); cell.textContent = value; row.append(cell);
     });
     const removeCell = document.createElement('td');
@@ -3387,7 +3663,8 @@ function prepareSales() {
   saleProductMicButton.disabled = !saleProductRecognition;
   saleProductValue.value = '';
   saleProductSearch.value = '';
-  saleProductHint.textContent = '상품명·코드·초성을 입력하거나 입력창을 눌러 추천 상품을 확인하세요.';
+  setSaleProductHint('상품명·코드·초성을 입력하거나 입력창을 눌러 추천 상품을 확인하세요.');
+  setSaleUnitCost(null);
   document.querySelector('#saleQuantity').disabled = false;
   document.querySelector('#salePrice').disabled = false;
   saleDate.disabled = false;
@@ -4073,6 +4350,7 @@ async function completeLogin(session) {
   const profileResponse = await fetch(`${config.supabaseUrl}/rest/v1/profiles?select=role&id=eq.${session.user.id}`, { headers: { apikey: config.supabasePublishableKey, Authorization: `Bearer ${accessToken}` } });
   const profile = profileResponse.ok ? (await profileResponse.json())[0] : null;
   currentProfile = profile;
+  syncSaleUnitCostButton();
   document.querySelector('#roleBadge').textContent = profile?.role === 'admin' ? '현재 상태: admin (관리자)' : profile?.role === 'staff' ? '현재 상태: staff (직원)' : '현재 상태: 권한 확인 필요';
   document.querySelector('#roleBadge').dataset.role = profile?.role || '';
   await loadTasks();
@@ -4422,8 +4700,12 @@ document.querySelector('#purchaseExtraToggle').addEventListener('click', (event)
   event.target.hidden = true;
 });
 saleProductSearch.addEventListener('focus', () => renderProductSuggestions(saleProductSearch.value));
+saleProductSearch.addEventListener('click', () => {
+  if (saleProductSuggestions.hidden) renderProductSuggestions(saleProductSearch.value);
+});
 saleProductSearch.addEventListener('input', () => {
   saleProductValue.value = '';
+  setSaleUnitCost(null);
   renderProductSuggestions(saleProductSearch.value);
 });
 saleProductMicButton.addEventListener('click', () => {
@@ -4445,7 +4727,9 @@ saleProductSearch.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('click', (event) => {
-  if (!event.target.closest('.sale-product-picker')) closeProductSuggestions();
+  if (event.target.closest('.sale-product-picker')) return;
+  if (event.target.closest('#addSaleItem') && !saleProductValue.value && saleProductSearch.value.trim()) return;
+  closeProductSuggestions();
 });
 document.querySelector('#previousMonth').addEventListener('click', () => { calendarDate.setMonth(calendarDate.getMonth() - 1); renderCalendar(); });
 document.querySelector('#nextMonth').addEventListener('click', () => { calendarDate.setMonth(calendarDate.getMonth() + 1); renderCalendar(); });
@@ -4661,22 +4945,39 @@ document.querySelector('#addSaleItem').addEventListener('click', () => {
   const quantity = Number(document.querySelector('#saleQuantity').value);
   const salePriceInput = document.querySelector('#salePrice');
   const price = Number(salePriceInput.value);
-  if (!selected) { saleProductSearch.focus(); saleProductHint.textContent = '목록에서 상품을 하나 선택해 주세요.'; return; }
+  if (!selected) {
+    saleProductSearch.focus();
+    const typed = saleProductSearch.value.trim();
+    if (typed && !getSuggestedProducts(typed).length) {
+      setSaleProductHint(UNREGISTERED_PRODUCT_NOTICE, true);
+      document.querySelector('#saleMessage').textContent = UNREGISTERED_PRODUCT_NOTICE;
+    } else {
+      setSaleProductHint('목록에서 상품을 하나 선택해 주세요.');
+    }
+    return;
+  }
   if (!Number.isFinite(quantity) || quantity <= 0) { document.querySelector('#saleMessage').textContent = '수량은 0보다 큰 숫자로 입력해 주세요.'; document.querySelector('#saleQuantity').focus(); return; }
-  if (salePriceInput.value === '' || !Number.isFinite(price) || price < 0) { salePriceInput.focus(); saleProductHint.textContent = '판매가를 입력해 주세요.'; return; }
+  if (salePriceInput.value === '' || !Number.isFinite(price) || price < 0) { salePriceInput.focus(); setSaleProductHint('판매가를 입력해 주세요.'); return; }
+  if (saleUnitCostState.editing && !commitSaleUnitCostEdit()) return;
+  const unitCostOverride = currentProfile?.role === 'admin' && saleUnitCostState.productCode === selected.code ? saleUnitCostState.overrideCost : null;
   const petLabel = salePetSearch.value.trim();
   const petId = petLabel ? salePetDirectory.get(petLabel) || null : null;
   if (petLabel && !petId) { salePetSearch.focus(); document.querySelector('#saleMessage').textContent = '반려동물 이름을 추천 목록에서 눌러 선택해 주세요. 연결하지 않으려면 이름을 지워주세요.'; return; }
   const existing = saleItems.find((item) => item.id === selected.id && item.petId === petId && item.sale_price === price);
-  if (existing) existing.quantity += quantity;
-  else saleItems.push({ ...selected, sale_price: price, quantity, petId, petLabel: petId ? petLabel : null });
+  if (existing) {
+    existing.quantity += quantity;
+    if (unitCostOverride != null) existing.unitCostOverride = unitCostOverride;
+  } else {
+    saleItems.push({ ...selected, sale_price: price, quantity, petId, petLabel: petId ? petLabel : null, unitCostOverride });
+  }
   rememberProduct(selected);
   renderSale();
   saleProductValue.value = '';
   saleProductSearch.value = '';
   document.querySelector('#saleQuantity').value = 1;
   salePriceInput.value = '';
-  saleProductHint.textContent = '다음 상품을 입력하세요. 최근 선택 상품은 입력창을 누르면 다시 표시됩니다.';
+  setSaleUnitCost(null);
+  setSaleProductHint('다음 상품을 입력하세요. 최근 선택 상품은 입력창을 누르면 다시 표시됩니다.');
   saleProductSearch.focus();
 });
 
@@ -4841,7 +5142,18 @@ document.querySelector('#submitSale').addEventListener('click', async () => {
   const release = lockSubmission('#petSalePanel', button, hadSale ? '저장 중…' : '진료기록 저장 중…');
   try {
     if (hadSale) {
-      const payload = { p_payment_method: document.querySelector('#paymentMethod').value, p_items: saleItems.map((item) => ({ product_id: item.id, quantity: item.quantity, pet_id: item.petId || null, unit_price: item.sale_price })), p_sold_at: saleDate.value };
+      const costOverrides = currentProfile?.role === 'admin'
+        ? saleItems.filter((item) => item.unitCostOverride != null).map((item) => ({ id: item.id, unitCost: item.unitCostOverride }))
+        : [];
+      const payload = {
+        p_payment_method: document.querySelector('#paymentMethod').value,
+        p_items: saleItems.map((item) => {
+          const row = { product_id: item.id, quantity: item.quantity, pet_id: item.petId || null, unit_price: item.sale_price };
+          if (currentProfile?.role === 'admin' && item.unitCostOverride != null) row.unit_cost = item.unitCostOverride;
+          return row;
+        }),
+        p_sold_at: saleDate.value
+      };
       const signature = JSON.stringify({ ...payload, saleDate: saleDate.value });
       if (lastSaleAttempt?.signature !== signature) lastSaleAttempt = { signature, key: crypto.randomUUID() };
       payload.p_idempotency_key = lastSaleAttempt.key;
@@ -4865,6 +5177,15 @@ document.querySelector('#submitSale').addEventListener('click', async () => {
       if (selectedPetId) { refreshPetPurchases(selectedPetId); loadPetOwnerPurchases(selectedPetId); }
       try {
         await Promise.all([refreshProductsAfterSale(), loadDashboard(), prepareSalesHistory(payload.p_sold_at.slice(0, 7)), refreshAnalyticsData()]);
+        if (costOverrides.length) {
+          for (const ov of costOverrides) {
+            const refreshed = products.find((p) => p.id === ov.id);
+            if (!refreshed || Number(getProductCost(refreshed)?.purchase_price) !== Number(ov.unitCost)) {
+              await saveProductUnitCost(ov.id, ov.unitCost).catch(() => {});
+            }
+          }
+          renderCostLookup(costLookupSearch.value);
+        }
         message.textContent = `판매가 등록되었습니다. 판매 번호: ${saleId} · 대시보드와 판매 내역에 반영되었습니다.`;
       } catch {
         message.textContent = `판매가 등록되었습니다. 판매 번호: ${saleId} · 대시보드는 새로고침 후 확인해 주세요.`;

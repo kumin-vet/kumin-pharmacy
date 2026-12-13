@@ -910,3 +910,48 @@ html[data-theme="dark"] .pet-find-banner{background:#1d345d;border-color:#2d4a86
 .sale-visit-fields input{width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--white);color:var(--ink);font:inherit;font-size:16px;box-sizing:border-box}
 .sale-visit-retry{margin-top:10px;min-height:44px;font-size:15px}
 @media(max-width:640px){.sale-visit-fields{grid-template-columns:1fr}.sale-visit-retry{width:100%}}
+
+/* 고객·진료·판매: 판매가 우측 원가 표시·잠금 해제 수정 & 미등록 상품 입고 관리 안내 */
+.sale-toolbar{grid-template-columns:minmax(210px,1.35fr) 78px 122px 136px 144px 168px auto;gap:10px;max-width:none}
+.sale-toolbar:has(.sale-pet-field[hidden]){grid-template-columns:minmax(240px,1.5fr) 84px 128px 140px 148px auto}
+.sale-cost-field{min-width:0}
+.sale-cost-field .field-label-row{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px;margin:0 0 6px}
+.sale-cost-field .field-label-row label{display:inline-flex;align-items:center;min-height:0;margin:0;white-space:nowrap}
+.sale-cost-edit-btn{min-height:36px;padding:4px 6px;font-size:13px;border-radius:6px;white-space:nowrap}
+.sale-cost-edit-btn[hidden]{display:none}
+.sale-cost-edit-btn.is-active{background:var(--blue);color:#fff;padding:4px 10px}
+.sale-cost-edit-btn.is-active:hover{text-decoration:none;filter:brightness(1.06)}
+.sale-cost-field input{text-align:right;font-variant-numeric:tabular-nums}
+.sale-cost-field input[readonly]{background:#f3f6fb;color:var(--ink);font-weight:800;cursor:default}
+.sale-cost-field input[readonly].is-muted{color:var(--muted);font-weight:500}
+.sale-cost-field input[readonly].is-modified{background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.sale-cost-field input.is-editing{background:var(--white);border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft);color:var(--ink);font-weight:800;cursor:text}
+.sale-price-field input{text-align:right;font-variant-numeric:tabular-nums}
+.sale-quantity-field input{text-align:right;font-variant-numeric:tabular-nums}
+.sale-cost-note{display:block;margin-top:2px;font-size:12px;font-weight:700;color:var(--blue)}
+html[data-theme="dark"] .sale-cost-field input[readonly]{background:#1a273d;border-color:#364968;color:#dbe7ff}
+html[data-theme="dark"] .sale-cost-field input[readonly].is-muted{color:#8fa3c2}
+html[data-theme="dark"] .sale-cost-field input[readonly].is-modified{background:#1b3154;border-color:#6ea8fe;color:#cfe2ff}
+html[data-theme="dark"] .sale-cost-field input.is-editing{background:#111c2e;border-color:#6ea8fe;color:#fff}
+.input-hint.is-warning{color:#b42318;font-weight:700}
+html[data-theme="dark"] .input-hint.is-warning{color:#ffb4a9}
+.suggestion-go-purchase{display:block;width:100%;min-height:44px;margin:4px 0 2px;padding:10px 14px;border:1px solid #f0b4a8;border-radius:8px;background:#fff4f1;color:#9a2417;font:inherit;font-size:14px;font-weight:700;cursor:pointer;text-align:center}
+.suggestion-go-purchase:hover{background:#ffe5df}
+html[data-theme="dark"] .suggestion-go-purchase{background:#3a1f22;border-color:#7c383e;color:#ffd0ca}
+.cost-inline-input{width:120px;min-height:40px;padding:6px 10px;border:2px solid var(--blue);border-radius:8px;background:var(--white);color:var(--ink);font:inherit;font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;box-sizing:border-box}
+.cost-lookup-actions{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.cost-lookup-actions .login-button,.cost-lookup-actions .msg-choice{min-height:38px;padding:6px 12px;font-size:13px}
+.cost-lookup-actions .link-button{min-height:38px;padding:4px 8px;font-size:13px}
+@media(max-width:1280px){
+  .sale-toolbar,.sale-toolbar:has(.sale-pet-field[hidden]){grid-template-columns:minmax(0,1fr) 80px 122px 138px 146px}
+  .sale-pet-field{grid-column:1/-1}
+  .sale-toolbar>.login-button{grid-column:1/-1;justify-self:start;margin-top:4px}
+}
+@media(max-width:780px){
+  .sale-toolbar,.sale-toolbar:has(.sale-pet-field[hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sale-product-picker,.sale-date-field,.sale-pet-field,.sale-toolbar>.login-button{grid-column:1/-1}
+  .sale-quantity-field{grid-column:1/-1}
+  .sale-toolbar>div:not(.sale-pet-field):not(.sale-price-field)>label{min-height:0}
+  .sale-price-field>label,.sale-cost-field .field-label-row{min-height:44px;display:flex;align-items:center;margin:0 0 6px}
+  .sale-toolbar>.login-button{width:100%;margin-top:4px}
+}
