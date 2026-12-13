@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pharmacy management</title>
-    <link rel="stylesheet" href="styles.css?v=20261213cost" />
+    <link rel="stylesheet" href="styles.css?v=20261213ui" />
     <link rel="stylesheet" href="structure-map.css?v=20261114f" />
   </head>
   <body>
@@ -98,29 +98,31 @@
 
         <section class="view" id="pets">
           <section class="panel">
-            <p class="eyebrow">CUSTOMER & PET LOOKUP</p><h2>고객·진료·판매</h2>
-            <p class="empty-message" id="petSearchHint">로그인하면 반려동물 이름으로 검색할 수 있습니다.</p>
-            <div class="pet-new-banner">
-              <div><strong>처음 방문하는 보호자·반려동물이신가요?</strong><p>이름을 몰라도 여기서 바로 등록할 수 있습니다.</p></div>
-              <button class="login-button pet-new-cta" id="newPetToggle" type="button" disabled>+ 보호자·반려동물 등록</button>
-            </div>
-            <div class="pet-sale-banner">
-              <div><strong>반려동물 없이 사료·용품만 사시나요?</strong><p>반려동물을 고르지 않고 바로 판매를 입력합니다. 반려동물 상세를 열면 그 아이로 판매할 수 있습니다.</p></div>
-              <button class="login-button pet-sale-cta" id="petSaleNoPetButton" type="button" disabled>반려동물 없이 판매</button>
-            </div>
+            <h2 class="pets-panel-title">고객·진료·판매</h2>
+            <p class="empty-message" id="petSearchHint">로그인하면 반려동물이나 보호자 이름으로 검색할 수 있습니다.</p>
             <div class="pet-find-banner">
-              <div class="pet-find-head"><strong>이전에 방문한 반려동물이신가요?</strong><p>이름이나 초성을 입력하거나 마이크로 말해서 찾으세요.</p></div>
-            <div class="toolbar pet-search-toolbar">
-              <div class="pet-search-field">
-                <div class="field-label-row">
-                  <label for="petSearchInput" class="visually-hidden">반려동물 이름</label>
+              <div class="pet-find-head"><strong>① 방문한 반려동물 찾기</strong><p>반려동물이나 보호자 이름·초성(예: ㄱㄹ)을 입력하거나 마이크를 눌러 말하세요.</p></div>
+              <div class="toolbar pet-search-toolbar">
+                <div class="pet-search-field">
+                  <label for="petSearchInput" class="visually-hidden">반려동물 또는 보호자 이름</label>
+                  <div class="pet-search-input-row">
+                    <input id="petSearchInput" type="search" placeholder="반려동물·보호자 이름 또는 초성 입력 (예: 가루, ㄱㄹ)" autocomplete="off" disabled />
+                    <button class="login-button icon-button" id="petMicButton" type="button" disabled title="마이크로 이름 말하기" aria-label="마이크로 이름 말하기">🎤</button>
+                  </div>
                 </div>
-                <input id="petSearchInput" type="search" placeholder="이름·초성을 입력하거나 마이크를 눌러 말하세요" autocomplete="off" disabled />
+                <button class="login-button" id="petSearchButton" type="button" disabled>검색</button>
+                <button class="login-button pet-show-all-btn" id="petShowAllButton" type="button" disabled hidden>전체보기</button>
               </div>
-              <button class="login-button icon-button" id="petMicButton" type="button" disabled title="마이크로 이름 말하기">🎤</button>
-              <button class="login-button" id="petSearchButton" type="button" disabled>검색</button>
-              <button class="login-button" id="petShowAllButton" type="button" disabled hidden>전체보기</button>
             </div>
+            <div class="pet-quick-strip">
+              <div class="pet-new-banner">
+                <div><strong>처음 방문하는 보호자·반려동물</strong><p>이름 두 개와 종류만 입력하면 바로 등록됩니다.</p></div>
+                <button class="login-button pet-new-cta" id="newPetToggle" type="button" disabled>+ 보호자·반려동물 등록</button>
+              </div>
+              <div class="pet-sale-banner">
+                <div><strong>반려동물 없이 사료·용품만 구매</strong><p>반려동물 선택 없이 바로 판매를 입력합니다.</p></div>
+                <button class="login-button pet-sale-cta" id="petSaleNoPetButton" type="button" disabled>반려동물 없이 판매</button>
+              </div>
             </div>
             <p class="form-message" id="petSearchMessage"></p>
             <div class="table-wrap" hidden id="petCandidatesWrap">
@@ -135,7 +137,7 @@
             </section>
             <section class="pet-sale-panel" id="petSalePanel" hidden>
               <div class="pet-sale-head">
-                <div><p class="eyebrow">TODAY SALE</p><h3>오늘 판매</h3><p class="pet-sale-target" id="petSaleTarget" role="status"></p></div>
+                <div><h3>오늘 판매 · 진료 입력</h3><p class="pet-sale-target" id="petSaleTarget" role="status"></p></div>
                 <button class="pet-sale-close" id="petSaleClose" type="button">닫기</button>
               </div>
           <div class="toolbar sale-toolbar">
@@ -642,12 +644,12 @@
       </form>
     </dialog>
     <dialog id="newPetDialog" class="pet-new-dialog">
-      <div class="dialog-heading"><div><p class="eyebrow">NEW CUSTOMER</p><h2>새 보호자·반려동물 등록</h2></div><button class="close-button" type="button" id="closeNewPetDialog" aria-label="등록 창 닫기">×</button></div>
+      <div class="dialog-heading"><div><h2>새 보호자·반려동물 등록</h2></div><button class="close-button" type="button" id="closeNewPetDialog" aria-label="등록 창 닫기">×</button></div>
       <form class="pet-new-form" id="newPetForm">
-        <p class="pet-registration-hint">이름 두 개를 입력하고 종류를 확인하면 등록할 수 있습니다.</p>
+        <p class="pet-registration-hint">보호자 이름과 반려동물 이름만 입력하고 종류를 확인하면 바로 등록됩니다.</p>
         <div class="pet-basic-fields">
-        <div class="pet-owner-field"><label for="newOwnerName">보호자 이름</label><input id="newOwnerName" type="text" maxlength="40" autocomplete="off" required /></div>
-        <div class="pet-name-field"><label for="newPetName">반려동물 이름</label><input id="newPetName" type="text" maxlength="40" autocomplete="off" required /></div>
+        <div class="pet-owner-field"><label for="newOwnerName">보호자 이름 <span class="req-badge">필수</span></label><input id="newOwnerName" type="text" maxlength="40" autocomplete="off" placeholder="예: 홍길동" required /></div>
+        <div class="pet-name-field"><label for="newPetName">반려동물 이름 <span class="req-badge">필수</span></label><input id="newPetName" type="text" maxlength="40" autocomplete="off" placeholder="예: 보리" required /></div>
         <div><label for="newPetSpecies">종류</label><select id="newPetSpecies"><option value="dog">강아지</option><option value="cat">고양이</option><option value="unknown">기타</option></select></div>
         </div>
         <div class="pet-owner-matches" id="newOwnerMatches" hidden></div>
@@ -675,7 +677,7 @@
     <script src="ad-core.js?v=20261212ab"></script>
     <script src="ad-api.js?v=20261210review"></script>
     <script src="pet-registration-core.js?v=20261206a"></script>
-    <script src="app.js?v=20261213cost"></script>
+    <script src="app.js?v=20261213ui"></script>
     <script src="ad-google-view.js?v=20261210review"></script>
     <script src="ad-kakao-core.js?v=20261211kakao"></script>
     <script src="ad-kakao-view.js?v=20261211kakao"></script>
