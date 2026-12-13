@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pharmacy management</title>
-    <link rel="stylesheet" href="styles.css?v=20261210review" />
+    <link rel="stylesheet" href="styles.css?v=20261213cost" />
     <link rel="stylesheet" href="structure-map.css?v=20261114f" />
   </head>
   <body>
@@ -172,6 +172,13 @@
               <label for="salePrice">판매가</label>
               <input id="salePrice" type="number" min="0" step="100" placeholder="가격 입력" disabled />
             </div>
+            <div class="sale-cost-field">
+              <div class="field-label-row">
+                <label for="saleUnitCost">원가</label>
+                <button type="button" class="link-button sale-cost-edit-btn" id="saleUnitCostEdit" hidden disabled>원가 수정</button>
+              </div>
+              <input id="saleUnitCost" type="text" inputmode="numeric" value="—" readonly aria-readonly="true" class="is-muted" />
+            </div>
             <div class="sale-date-field">
               <label for="saleDate">판매일</label>
               <input id="saleDate" type="date" disabled />
@@ -259,7 +266,7 @@
                 <button class="login-button icon-button" id="costLookupMicButton" type="button" disabled title="마이크로 상품명 말하기">🎤</button>
               </div>
               <p class="empty-message" id="costLookupMessage">로그인하면 매입단가를 조회할 수 있습니다.</p>
-              <div class="table-wrap" hidden id="costLookupTableWrap"><table><thead><tr><th>상품명</th><th>거래처</th><th>매입단가</th><th>공항가격(제안가)</th><th>입력시기</th></tr></thead><tbody id="costLookupRows"></tbody></table></div>
+              <div class="table-wrap" hidden id="costLookupTableWrap"><table><thead><tr><th>상품명</th><th>거래처</th><th>매입단가</th><th>공항가격(제안가)</th><th>입력시기</th><th>원가 수정</th></tr></thead><tbody id="costLookupRows"></tbody></table></div>
             </section>
             <p class="empty-message">입고일, 거래처, 실제 매입 단가를 확인한 뒤 품목을 목록에 담아 등록하세요.</p>
             <div class="purchase-form-grid">
@@ -665,13 +672,13 @@
     <script src="config.js"></script>
     <script src="qr-code.js?v=20261129a"></script>
     <script src="messaging-core.js?v=20261129a"></script>
-    <script src="ad-core.js?v=20261210review"></script>
+    <script src="ad-core.js?v=20261212ab"></script>
     <script src="ad-api.js?v=20261210review"></script>
     <script src="pet-registration-core.js?v=20261206a"></script>
-    <script src="app.js?v=20261210review"></script>
+    <script src="app.js?v=20261213cost"></script>
     <script src="ad-google-view.js?v=20261210review"></script>
     <script src="ad-kakao-core.js?v=20261211kakao"></script>
     <script src="ad-kakao-view.js?v=20261211kakao"></script>
-    <script src="ad-view.js?v=20261210review"></script>
+    <script src="ad-view.js?v=20261212ab"></script>
   </body>
 </html>
