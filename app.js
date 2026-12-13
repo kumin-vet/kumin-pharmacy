@@ -1980,6 +1980,15 @@ function resetSaleVisit() {
   saleVisitRetry.hidden = true; saleVisitRetryDate = null;
 }
 
+function clearSaleCartState() {
+  saleItems = [];
+  saleDue.clear();
+  saleDueNotes.clear();
+  saleDueOpenCustom.clear();
+  resetSaleAd();
+  lastSaleAttempt = null;
+}
+
 function showSalePanel(mode) {
   salePanelMode = mode;
   petSalePanel.hidden = false;
@@ -1996,7 +2005,9 @@ function closeSalePanel() {
   petSalePanel.hidden = true;
   saleVisitBox.hidden = true;
   saleVisitPetId = null; resetSaleVisit();
+  clearSaleCartState();
   document.querySelector('#submitSale').textContent = '판매 등록';
+  document.querySelector('#saleMessage').textContent = '상품을 선택해 판매 목록에 담으세요.';
   applySalePet('');
   refreshSaleCustomerVisibility();
   renderSale();
@@ -2012,9 +2023,16 @@ async function openSalePanelForPet(petId, detail) {
     salePetDirectory.set(label, petId);
   }
   if (petId !== selectedPetId) return; // 기다리는 사이 다른 아이로 바뀌었으면 이전 요청은 버린다
+  const switchedPet = saleVisitPetId !== null && saleVisitPetId !== petId;
+  const switchedFromNoPet = salePanelMode === 'nopet';
+  const hadOtherItems = (switchedPet || switchedFromNoPet) && saleItems.length > 0;
+  if (hadOtherItems) clearSaleCartState();
   if (saleVisitPetId !== petId) { saleVisitPetId = petId; resetSaleVisit(); } // 다른 아이로 바뀌면 진료기록 칸을 비운다
   showSalePanel('pet');
   applySalePet(label);
+  if (hadOtherItems) {
+    document.querySelector('#saleMessage').textContent = '다른 반려동물로 전환해 이전 판매 목록을 비웠습니다. 새 상품을 담아 주세요.';
+  }
 }
 
 function openSalePanelNoPet() {
@@ -2022,8 +2040,13 @@ function openSalePanelNoPet() {
   selectedPetId = null;
   petDetailPanel.hidden = true;
   petSearchMessage.textContent = '';
+  const hadPetItems = salePanelMode === 'pet' && saleItems.length > 0;
+  if (hadPetItems) clearSaleCartState();
   showSalePanel('nopet');
   applySalePet('');
+  if (hadPetItems) {
+    document.querySelector('#saleMessage').textContent = '반려동물 없이 판매를 시작해 이전 판매 목록을 비웠습니다.';
+  }
   petSalePanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
   saleProductSearch.focus({ preventScroll: true });
 }
@@ -3409,6 +3432,12 @@ function renderSale() {
   syncSaleVisitAuto();
   if (saleAdPanel) saleAdPanel.hidden = saleItems.length === 0;
   document.querySelector('#saleTotal').textContent = `합계 ${total.toLocaleString('ko-KR')}원`;
+  const saleMsg = document.querySelector('#saleMessage');
+  if (saleMsg && saleItems.length > 0 && /상품을 선택해|판매 목록을 비웠습니다|담으세요|^$/.test(saleMsg.textContent.trim())) {
+    saleMsg.textContent = salePanelMode === 'pet'
+      ? '담은 상품과 결제 수단을 확인한 뒤 오른쪽 [저장하기]를 누르세요.'
+      : '담은 상품과 결제 수단을 확인한 뒤 오른쪽 [판매 등록]을 누르세요.';
+  }
   renderSaleDue();
 }
 
@@ -3752,7 +3781,7 @@ async function searchPets(name) {
   petSearchMessage.textContent = '검색 중...';
   try {
     const pets = await loadAllPets();
-    renderPetCandidates(pets.filter((pet) => matchesKoreanText(pet.name, query)));
+    renderPetCandidates(pets.filter((pet) => matchesKoreanText(pet.name, query) || matchesKoreanText(pet.owner?.name || '', query)));
   } catch (error) {
     petSearchMessage.textContent = '검색에 실패했습니다.';
     petCandidatesWrap.hidden = true;
