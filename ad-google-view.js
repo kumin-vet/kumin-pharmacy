@@ -129,6 +129,7 @@
     const abTest = Ad.googleAbTestView(detail);
     if (abTest.ready) {
       const md = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${m}/${d}`; };
+      const todayIso = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
       const wrap = el('div', 'ad-ab ad-gab'); wrap.id = 'adGoogleCampaignCompare';
       [abTest.a, abTest.b].forEach((c, idx) => {
         const card = el('article', 'ad-ab-card');
@@ -155,7 +156,14 @@
         const fill = el('span'); fill.style.width = `${clickPct}%`; bar.append(fill);
         const done = c.clicks >= abTest.minClicks && abTest.completeDays >= abTest.minDays;
         card.classList.toggle('is-done', done);
-        card.append(hero, nums, bar, el('p', 'ad-ab-progress', done ? `비교 기준(클릭 ${abTest.minClicks}회 · ${abTest.minDays}일)을 넘었어요` : `클릭 ${fmtInt(c.clicks)} / ${abTest.minClicks}회 · ${abTest.days} / ${abTest.minDays}일째`));
+        const todayRows = rows.filter((r) => r.date === todayIso && (c.campaignId ? String(r.campaignId) === String(c.campaignId) : r.campaign === c.name));
+        const todayImp = todayRows.reduce((s, r) => s + Number(r.impressions || 0), 0);
+        const todayClk = todayRows.reduce((s, r) => s + Number(r.clicks || 0), 0);
+        const todayCost = todayRows.reduce((s, r) => s + Number(r.costMicros || 0), 0);
+        const todayLine = (todayImp || todayClk || todayCost)
+          ? el('p', 'ad-ab-today', `오늘 진행 중: 노출 ${fmtInt(todayImp)}회 · 클릭 ${fmtInt(todayClk)}회${todayCost ? ` · ${micros(todayCost)}` : ''}`)
+          : null;
+        card.append(hero, nums, bar, el('p', 'ad-ab-progress', done ? `비교 기준(클릭 ${abTest.minClicks}회 · ${abTest.minDays}일)을 넘었어요` : `클릭 ${fmtInt(c.clicks)} / ${abTest.minClicks}회 · ${abTest.days} / ${abTest.minDays}일째`), ...(todayLine ? [todayLine] : []));
         wrap.append(card);
       });
       const status = el('p', `ad-gab-status is-${abTest.status}`, abTest.message); status.id = 'adGoogleAbStatus'; status.setAttribute('role', 'status');
