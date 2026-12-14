@@ -1180,6 +1180,7 @@ html[data-theme="dark"] .ad-badge.is-warn{background:#3a2810;color:#ffd099;borde
 .ad-ab-hero-item span{display:block;font-size:13px;font-weight:700;color:var(--muted)}
 .ad-ab-hero-item strong{display:block;margin-top:2px;font-size:24px;font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
 .ad-ab-bar span{background:var(--brand,#ff6f0f)}
+.ad-ab-today{margin:8px 0 0;padding:7px 10px;border-radius:8px;background:var(--brand-soft,var(--blue-soft));color:var(--brand-ink,var(--blue));font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums}
 
 /* 핵심 발견 박스 슬림화 (3중 박스 완화) */
 .ad-gins{border:1px solid var(--line);border-left:5px solid var(--brand,var(--blue));background:var(--paper);padding:14px 16px;border-radius:12px}

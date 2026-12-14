@@ -207,22 +207,24 @@
     const kpi = $('#adKpi');
     if (!ctx.range) { kpi.replaceChildren(el('p', 'msg-warning', '기간을 확인해 주세요.')); return; }
     const cur = Ad.summarize(ctx.cur); const prv = Ad.summarize(ctx.prev);
+    const liveNaver = state.filters.platform === 'naver' ? (state.naver.result?.detail ? Ad.naverDetailView(state.naver.result.detail) : null) : null;
+    const useLiveNaver = Boolean(liveNaver && liveNaver.totals && (liveNaver.totals.impressions || liveNaver.totals.clicks || liveNaver.totals.spend));
+    const shown = useLiveNaver ? { ...cur, impressions: liveNaver.totals.impressions, clicks: liveNaver.totals.clicks, spend: liveNaver.totals.spend, ctr: Ad.ratio(liveNaver.totals.clicks, liveNaver.totals.impressions), cpc: Ad.ratio(liveNaver.totals.spend, liveNaver.totals.clicks) } : cur;
     const adCompare = (now, before) => (ctx.comparable ? (before === 0 ? { state: 'zero', value: now } : Ad.compare(now, before)) : { state: 'insufficient' });
-    const curDirect = Ad.directMetrics(salesIn(ctx.range), cur.spend);
+    const curDirect = Ad.directMetrics(salesIn(ctx.range), shown.spend);
     const prvDirect = Ad.directMetrics(salesIn(ctx.prevRange), prv.spend);
     const inc = Ad.kpiIncremental(experimentsFor('', state.filters.platform), data().sales, data().ads, getLocalDate());
     const cards = [
-      kpiCard('광고비', fmtWon(cur.spend), '', deltaNode(adCompare(cur.spend, prv.spend))),
-      kpiCard('노출', `${fmtInt(cur.impressions)}회`, '', deltaNode(adCompare(cur.impressions, prv.impressions))),
-      kpiCard('클릭', `${fmtInt(cur.clicks)}회`, cur.clicks ? `한 번에 ${fmtWon(cur.cpc)} · 클릭률 ${fmtPct(cur.ctr)}` : '', deltaNode(adCompare(cur.clicks, prv.clicks)))
+      kpiCard('광고비', fmtWon(shown.spend), useLiveNaver ? '실시간 네이버 기준' : '', deltaNode(adCompare(shown.spend, prv.spend))),
+      kpiCard('노출', `${fmtInt(shown.impressions)}회`, '', deltaNode(adCompare(shown.impressions, prv.impressions))),
+      kpiCard('클릭', `${fmtInt(shown.clicks)}회`, shown.clicks ? `한 번에 ${fmtWon(shown.cpc)} · 클릭률 ${fmtPct(shown.ctr)}` : '', deltaNode(adCompare(shown.clicks, prv.clicks)))
     ];
     if (state.filters.platform === 'naver') {
       const rank = (v) => (v ? `${v.toFixed(1)}번째` : '—');
-      const nd = state.naver.result?.detail ? Ad.naverDetailView(state.naver.result.detail) : null;
-      cards.push(kpiCard('평균 노출 순위', nd ? rank(nd.ranks.all) : (state.naver.loading ? '확인 중…' : '—'), nd ? `모바일 ${rank(nd.ranks.mobile)} · PC ${rank(nd.ranks.pc)}` : '작을수록 위쪽에 보여요', null));
+      cards.push(kpiCard('평균 노출 순위', liveNaver ? rank(liveNaver.ranks.all) : (state.naver.loading ? '확인 중…' : '—'), liveNaver ? `모바일 ${rank(liveNaver.ranks.mobile)} · PC ${rank(liveNaver.ranks.pc)}` : '작을수록 위쪽에 보여요', null));
     } else if (state.filters.platform === 'daangn') {
       const dayCount = Math.max(1, Ad.daysBetween(ctx.range.from, ctx.range.to) + 1);
-      cards.push(kpiCard('하루 평균 노출', `${Math.round(cur.impressions / dayCount).toLocaleString('ko-KR')}회`, `${dayCount}일 기준`, null));
+      cards.push(kpiCard('하루 평균 노출', `${Math.round(shown.impressions / dayCount).toLocaleString('ko-KR')}회`, `${dayCount}일 기준`, null));
     }
     if (cur.actions) cards.push(kpiCard('문의·전화·길찾기·쿠폰', `${fmtInt(cur.actions)}건`, `문의 ${fmtInt(cur.inquiries)} · 전화 ${fmtInt(cur.calls)} · 길찾기 ${fmtInt(cur.directions)} · 쿠폰 ${fmtInt(cur.coupon_uses)}`, deltaNode(adCompare(cur.actions, prv.actions))));
     if (curDirect.directCount || curDirect.estimatedCount) cards.push(kpiCard('광고로 온 매출', fmtWon(curDirect.directRevenue), `광고비의 ${fmtRoas(curDirect.roas)}${curDirect.estimatedCount ? ` · 직원 추정 ${fmtWon(curDirect.estimatedRevenue)}(참고)` : ''}`, deltaNode(adCompare(curDirect.directRevenue, prvDirect.directRevenue))));
@@ -249,11 +251,15 @@
       body.replaceChildren();
       return;
     }
-    const naverSum = Ad.summarize(Ad.filterRows(data().ads, { from: ctx.range.from, to: ctx.range.to, platform: 'naver' }));
+    const dbNaverSum = Ad.summarize(Ad.filterRows(data().ads, { from: ctx.range.from, to: ctx.range.to, platform: 'naver' }));
+    const liveNaverTotals = state.naver.key === `${ctx.range.from}:${ctx.range.to}` && state.naver.result?.detail ? Ad.naverDetailView(state.naver.result.detail).totals : null;
+    const naverSum = liveNaverTotals && (liveNaverTotals.impressions || liveNaverTotals.clicks || liveNaverTotals.spend)
+      ? { ...dbNaverSum, impressions: liveNaverTotals.impressions, clicks: liveNaverTotals.clicks, spend: liveNaverTotals.spend, cpc: Ad.ratio(liveNaverTotals.spend, liveNaverTotals.clicks), ctr: Ad.ratio(liveNaverTotals.clicks, liveNaverTotals.impressions) }
+      : dbNaverSum;
     const daangnSum = Ad.summarize(Ad.filterRows(data().ads, { from: ctx.range.from, to: ctx.range.to, platform: 'daangn' }));
     const kakaoView = window.AdKakaoCore ? window.AdKakaoCore.kakaoView(data().kakao, ctx.range) : null;
     const kakaoTotals = kakaoView?.hasData ? kakaoView.totals : { cost: 0, impressions: 0, clicks: 0, ctr: null };
-    const googleDetail = state.google.result?.detail ? Ad.googleDetailView(state.google.result.detail) : null;
+    const googleDetail = state.google.key === `${ctx.range.from}:${ctx.range.to}` && state.google.result?.detail ? Ad.googleDetailView(state.google.result.detail) : null;
     const googleTotals = googleDetail ? googleDetail.totals : null;
     const googleSpend = googleTotals ? (googleTotals.costMicros || 0) / 1000000 : null;
 
@@ -371,7 +377,10 @@
       : ad.outcome === 'loser'
         ? `1차 종료 · 노출 ${fmtInt(ad.impressions)}회 · 클릭 ${fmtInt(ad.clicks)}회`
         : done ? `노출 ${target}회를 넘었어요` : `노출 ${fmtInt(ad.impressions)} / ${target}회`;
-    card.append(head, hero, numbers, bar, el('p', 'ad-ab-progress', progText));
+    const todayLive = ad.todayStats && (ad.todayStats.impressions || ad.todayStats.clicks || ad.todayStats.spend)
+      ? el('p', 'ad-ab-today', `오늘 진행 중: 노출 ${fmtInt(ad.todayStats.impressions)}회 · 클릭 ${fmtInt(ad.todayStats.clicks)}회${ad.todayStats.spend ? ` · ${fmtWon(ad.todayStats.spend)}` : ''}`)
+      : null;
+    card.append(head, hero, numbers, bar, el('p', 'ad-ab-progress', progText), ...(todayLive ? [todayLive] : []));
     return card;
   }
 
@@ -463,14 +472,21 @@
     makeChips($('#adAbRounds'), roundOptions, (v) => state.abRound === v, (v) => { state.abRound = v; state.abConfigOpen = false; renderAb(); });
     renderAbConfig(activeTest);
 
+    const todayIso = getLocalDate();
     const isArchived = activeTest.status === 'done';
     const chosenStart = isArchived ? '' : (state.abStart || activeTest.defaultStart || '');
     const result = isArchived
       ? compareFixedRange(data().ads, activeTest)
-      : (Ad.abCompare(data().ads, activeTest, chosenStart, getLocalDate()) || {
+      : (Ad.abCompare(data().ads, activeTest, chosenStart, todayIso) || {
           start: chosenStart, through: null, days: 0, weeks: [], completeDays: 0, missingDays: 0,
           ads: activeTest.ads.map((ad) => ({ ...ad, impressions: 0, clicks: 0, spend: 0, ctr: null }))
         });
+    const adsWithToday = result.ads.map((ad) => {
+      if (isArchived) return ad;
+      const todayRows = data().ads.filter((row) => row.platform === 'daangn' && row.creative_or_keyword === ad.id && row.perf_date === todayIso);
+      const todayStats = todayRows.length ? Ad.summarize(todayRows) : null;
+      return { ...ad, todayStats };
+    });
 
     renderLog(activeTest);
     const periodEl = $('#adAbPeriod');
@@ -483,14 +499,17 @@
       periodEl.textContent = '새 도전 광고(B안)가 처음 노출된 다음 날부터 자동으로 세요. 아직 노출 기록이 없어요.';
     } else if (!result.days) {
       periodEl.classList.add('is-waiting');
-      periodEl.textContent = `${fmtDate(result.start)}부터 2차 비교를 시작해요. 첫 마감 데이터는 다음 날 아침에 쌓여요.`;
+      const liveSummary = adsWithToday.some((a) => a.todayStats?.impressions)
+        ? ` · 오늘 진행 중 A ${fmtInt(adsWithToday[0].todayStats?.impressions || 0)}회 / B ${fmtInt(adsWithToday[1].todayStats?.impressions || 0)}회 (공식 마감은 내일 아침 반영)`
+        : ' · 첫 마감 데이터는 다음 날 아침에 쌓여요.';
+      periodEl.textContent = `${fmtDate(result.start)}부터 2차 비교를 시작해요${liveSummary}`;
     } else {
-      const bothReady = result.ads.every((a) => a.impressions >= (activeTest.target || 300));
+      const bothReady = adsWithToday.every((a) => a.impressions >= (activeTest.target || 300));
       periodEl.classList.add(bothReady ? 'is-ready' : 'is-building');
       periodEl.textContent = `${fmtDate(result.start)} ~ ${fmtDate(result.through)} · ${result.days}일째 · 어제까지 양쪽 기록 ${result.completeDays}일${result.missingDays ? ` (${result.missingDays}일 불완전)` : ''}`;
     }
 
-    $('#adAb').replaceChildren(...result.ads.map((ad) => abCard(ad, result.days, activeTest)));
+    $('#adAb').replaceChildren(...adsWithToday.map((ad) => abCard(ad, result.days, activeTest)));
     const startWrap = $('#adAbStart').closest('.ad-ab-start');
     if (startWrap) startWrap.hidden = isArchived;
     $('#adAbStart').value = result.start || '';
@@ -511,6 +530,14 @@
     const powerRows = naverRows.filter((r) => /파워링크|SNS인사이트/i.test(r.campaign_name || ''));
     const placeSum = Ad.summarize(placeRows);
     const powerSum = Ad.summarize(powerRows);
+    const liveNaverTotals = state.naver.key === `${ctx.range.from}:${ctx.range.to}` && state.naver.result?.detail ? Ad.naverDetailView(state.naver.result.detail).totals : null;
+    if (liveNaverTotals && !powerSum.impressions && liveNaverTotals.impressions > placeSum.impressions) {
+      placeSum.impressions = liveNaverTotals.impressions;
+      placeSum.clicks = liveNaverTotals.clicks;
+      placeSum.spend = liveNaverTotals.spend;
+      placeSum.ctr = Ad.ratio(placeSum.clicks, placeSum.impressions);
+      placeSum.cpc = Ad.ratio(placeSum.spend, placeSum.clicks);
+    }
     const days = Math.max(1, Ad.daysBetween(ctx.range.from, ctx.range.to) + 1);
     const statusEl = $('#adNaverCampaignStatus');
     statusEl.classList.remove('is-waiting', 'is-building', 'is-ready');
@@ -644,7 +671,9 @@
     catch { result = { detail: null, message: '네이버에서 불러오지 못했어요. 위의 기간을 다시 눌러 주세요.' }; }
     if (request !== n.request) return; // 그 사이에 다른 기간을 눌렀다
     n.loading = false; n.result = result;
-    if (state.filters.platform === 'naver') renderKpi(buildContext());
+    const ctx = buildContext();
+    if (state.filters.platform === 'naver') { renderKpi(ctx); renderNaverCampaigns(ctx); }
+    renderCrossSummary(ctx);
     renderNaverDetail();
   }
   // 기기·지역은 막대 없이 숫자만 보여 준다. 항목이 많으면 상위 limit개만 기본 노출하고 나머지는 접는다.
@@ -859,8 +888,18 @@
   function renderTrend(ctx) {
     const box = $('#adTrend');
     if (!ctx.range) { box.replaceChildren(); return; }
-    const days = Ad.dailySeries(ctx.cur, ctx.range, getLocalDate());
-    if (!days.length) { box.replaceChildren(el('p', 'ad-trend-empty', '이 기간에 어제까지의 광고 데이터가 없어요.')); return; }
+    const todayIso = getLocalDate();
+    const days = Ad.dailySeries(ctx.cur, ctx.range, todayIso);
+    if (!days.length) {
+      const todayRows = ctx.cur.filter((r) => r.perf_date === todayIso);
+      if (todayRows.length) {
+        const t = Ad.summarize(todayRows);
+        box.replaceChildren(el('p', 'ad-line-readout', `오늘(${fmtDate(todayIso)} 진행 중) · 노출 ${fmtInt(t.impressions)}회 · 클릭 ${fmtInt(t.clicks)}회 · 광고비 ${fmtWon(t.spend)}`), el('p', 'ad-note', '오늘 숫자는 아직 마감 전이라 선그래프는 어제까지로 그려요.'));
+        return;
+      }
+      box.replaceChildren(el('p', 'ad-trend-empty', '이 기간에 저장된 광고 데이터가 없어요.'));
+      return;
+    }
     const end = days[days.length - 1].date;
     const keys = el('div', 'ad-line-keys');
     keys.append(el('p', 'ad-key is-view', '노출 (왼쪽 눈금)'), el('p', 'ad-key is-click', '클릭 (오른쪽 눈금)'));
@@ -1135,11 +1174,15 @@
     renderMode();
     const ctx = buildContext();
     renderCrossSummary(ctx);
+    // 전체 매체 한눈에 바에 구글 오늘/기간 실적도 바로 채워지도록 백그라운드 1회 로드
+    if (ctx.range && state.loaded && state.google.key !== `${ctx.range.from}:${ctx.range.to}` && !state.google.loading) {
+      loadGoogle(ctx.range);
+    }
     if (kakaoSelected) { renderKakao(ctx); return; }
     if (googleSelected) {
       if (!ctx.range) { state.google.request += 1; state.google.key = ''; state.google.loading = false; state.google.result = { message: '기간을 확인해 주세요.' }; renderGoogle(); return; }
-      if (state.google.key === `${ctx.range.from}:${ctx.range.to}`) renderGoogle();
-      loadGoogle(ctx.range); return;
+      renderGoogle();
+      return;
     }
     renderKpi(ctx); renderAb(); renderNaverCampaigns(ctx); loadNaverDetail(); renderNaverDetail(); renderDaangnDetail(); renderTrend(ctx); renderRegionTable(ctx); renderInsights(ctx);
     if (state.syncApiButton) state.syncApiButton();
