@@ -84,53 +84,83 @@
     }
     if (!cards.childElementCount && !status.wideArea && !many) now.hidden = true;
 
-    // ---------- 요약 카드 ----------
+    // ---------- 요약 카드 (4열 균등) ----------
     const kpi = [
-      kpiCard('광고비', micros(t.costMicros)), kpiCard('노출', `${fmtInt(t.impressions)}회`),
+      kpiCard('광고비', micros(t.costMicros), t.clicks ? `클릭당 ${micros(t.cpcMicros)}` : ''),
+      kpiCard('노출', `${fmtInt(t.impressions)}회`),
       kpiCard('클릭', `${fmtInt(t.clicks)}회`, `클릭률 ${pct(t.ctr)}`),
-      kpiCard('클릭당 광고비', micros(t.cpcMicros)),
       kpiCard('목표 달성', `${conv(t.conversions)}건`, '전화·길찾기 같은 행동')
     ];
 
     const body = [];
     const groups = { where: [], words: [], conv: [], camp: [] };
 
-    // ---------- 핵심 발견 ----------
+    // ---------- 핵심 발견 (중요 2건 기본 노출, 나머지 참고는 접기) ----------
     const insights = Ad.googleInsights(detail);
     const ins = el('div', 'ad-gins'); ins.id = 'adGoogleInsights';
     ins.append(el('h4', 'ad-gins-title', '핵심 발견'), el('p', 'ad-gins-desc', '숫자를 보고 먼저 알아 두면 좋은 것만 골랐어요.'));
     if (insights.caution) { const c = el('p', 'ad-gcaution', insights.caution); c.id = 'adGoogleCaution'; c.setAttribute('role', 'status'); ins.append(c); }
+    const makeInsightCard = (x) => {
+      const card = el('li', `ad-gin is-${x.tone}`); card.dataset.insight = x.id;
+      const act = el('p', 'ad-gin-action'); act.append(el('strong', '', '해 볼 것 '), x.action);
+      card.append(el('span', 'ad-gin-badge', x.toneLabel), el('p', 'ad-gin-title', x.title), el('p', 'ad-gin-evidence', x.evidence), act);
+      return card;
+    };
     if (insights.items.length) {
+      const rank = { check: 0, good: 1, info: 2 };
+      const sorted = [...insights.items].sort((a, b) => (rank[a.tone] ?? 9) - (rank[b.tone] ?? 9));
+      const primary = sorted.slice(0, 2);
+      const extra = sorted.slice(2);
       const list = el('ol', 'ad-gins-list');
-      insights.items.forEach((x) => {
-        const card = el('li', `ad-gin is-${x.tone}`); card.dataset.insight = x.id;
-        const act = el('p', 'ad-gin-action'); act.append(el('strong', '', '해 볼 것 '), x.action);
-        card.append(el('span', 'ad-gin-badge', x.toneLabel), el('p', 'ad-gin-title', x.title), el('p', 'ad-gin-evidence', x.evidence), act);
-        list.append(card);
-      });
+      primary.forEach((x) => list.append(makeInsightCard(x)));
       ins.append(list);
+      if (extra.length) {
+        const more = el('details', 'ad-gmini ad-gins-more');
+        more.append(el('summary', '', `참고 내용 더 보기 (${extra.length}건)`));
+        const moreList = el('ol', 'ad-gins-list');
+        extra.forEach((x) => moreList.append(makeInsightCard(x)));
+        more.append(moreList);
+        ins.append(more);
+      }
     } else ins.append(note('아직 뚜렷하게 말씀드릴 내용이 없어요. 숫자가 더 쌓이면 여기에 정리돼요.', 'ad-gempty'));
     body.push(ins);
 
-    // ---------- A/B 테스트(캠페인 비교): 핵심 발견 바로 아래에 항상 펼쳐 둔다 ----------
+    // ---------- A/B 테스트(캠페인 비교): 당근·네이버와 통일된 카드 양식 ----------
     const abTest = Ad.googleAbTestView(detail);
     if (abTest.ready) {
       const md = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${m}/${d}`; };
       const wrap = el('div', 'ad-ab ad-gab'); wrap.id = 'adGoogleCampaignCompare';
-      [abTest.a, abTest.b].forEach((c) => {
+      [abTest.a, abTest.b].forEach((c, idx) => {
         const card = el('article', 'ad-ab-card');
-        const title = el('p', 'ad-ab-title'); title.append(el('span', 'ad-ab-label', `${c.label}안`), el('span', '', c.name));
-        card.append(title, note(`${c.type} · ${c.state ? c.state.label : '상태 확인 중'} · 하루 예산 ${c.budgetMicros ? micros(c.budgetMicros) : '—'}`));
+        const roleText = idx === 0 ? 'A · 자동 최적화' : 'B · 검색 광고';
+        const title = el('p', 'ad-ab-title');
+        title.append(el('span', `ad-ab-label${idx === 0 ? ' is-keep' : ''}`, roleText), el('span', '', c.name));
+        card.append(title, note(`${c.state ? c.state.label : '상태 확인 중'} · 하루 예산 ${c.budgetMicros ? micros(c.budgetMicros) : '—'}`));
         if (!c.started) card.append(note('아직 광고가 나가지 않았어요. 첫 노출이 생기면 숫자가 채워져요.', 'ad-gempty'));
+        const hero = el('div', 'ad-ab-hero');
+        [
+          ['클릭률', pct(c.ctr)],
+          ['목표 달성', `${conv(c.conversions)}건`]
+        ].forEach(([name, value]) => {
+          const box = el('div', 'ad-ab-hero-item');
+          box.append(el('span', '', name), el('strong', '', value));
+          hero.append(box);
+        });
         const nums = el('dl', 'ad-ab-numbers');
-        [['노출', `${fmtInt(c.impressions)}회`], ['클릭', `${fmtInt(c.clicks)}회`], ['클릭률', pct(c.ctr)], ['광고비', micros(c.costMicros)], ['클릭당 광고비', micros(c.cpcMicros)], ['목표 달성', `${conv(c.conversions)}건`], ['한 건당 광고비', micros(c.perConvMicros)]].forEach(([name, value]) => {
+        [['노출', `${fmtInt(c.impressions)}회`], ['클릭', `${fmtInt(c.clicks)}회`], ['클릭당 광고비', micros(c.cpcMicros)], ['광고비', micros(c.costMicros)]].forEach(([name, value]) => {
           const box = el('div'); box.append(el('dt', '', name), el('dd', '', value)); nums.append(box);
         });
-        card.append(nums); wrap.append(card);
+        const clickPct = Math.min(100, Math.round((c.clicks / abTest.minClicks) * 100));
+        const bar = el('span', 'ad-ab-bar'); bar.setAttribute('aria-hidden', 'true');
+        const fill = el('span'); fill.style.width = `${clickPct}%`; bar.append(fill);
+        const done = c.clicks >= abTest.minClicks && abTest.completeDays >= abTest.minDays;
+        card.classList.toggle('is-done', done);
+        card.append(hero, nums, bar, el('p', 'ad-ab-progress', done ? `비교 기준(클릭 ${abTest.minClicks}회 · ${abTest.minDays}일)을 넘었어요` : `클릭 ${fmtInt(c.clicks)} / ${abTest.minClicks}회 · ${abTest.days} / ${abTest.minDays}일째`));
+        wrap.append(card);
       });
       const status = el('p', `ad-gab-status is-${abTest.status}`, abTest.message); status.id = 'adGoogleAbStatus'; status.setAttribute('role', 'status');
       const range = abTest.start ? note(`비교 구간 ${md(abTest.start)} ~ ${md(abTest.last)} (B안이 처음 나간 날부터 두 안을 같은 날짜로 맞췄어요)`, 'ad-gsmall') : null;
-      body.push(section('gsec-abtest', 'A/B 테스트 · 어느 광고 방식이 더 잘 되나요', '같은 지역에 나가는 자동 최적화(A안)와 검색 광고(B안) 중 어느 쪽이 전화·길찾기를 더 싸게 만드는지 봐요.', [status, ...(range ? [range] : []), wrap, note('두 광고는 같은 사람에게 함께 나갈 수 있어요. 전체 합계는 위 요약 카드를 보세요. 한쪽이 "이겼다"고 단정하지 않고, 기간과 클릭이 충분히 쌓인 뒤 함께 판단해요.', 'ad-gsmall')]));
+      body.push(section('gsec-abtest', '구글 A/B 테스트 · 자동 최적화 vs 검색 광고', '같은 지역에 나가는 자동 최적화(A안)와 검색 광고(B안) 중 어느 쪽이 더 잘 되는지 나란히 비교해요.', [status, ...(range ? [range] : []), wrap, note('두 광고는 같은 사람에게 함께 나갈 수 있어요. 기간(14일)과 클릭(30회)이 충분히 쌓인 뒤 함께 판단해요.', 'ad-gsmall')]));
     }
     if (view.summary) body.push(note(view.summary));
 

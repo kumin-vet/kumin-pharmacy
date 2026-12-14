@@ -176,6 +176,14 @@
   }
 
   // 두 광고(test.ads = [기존, 새 광고])를 시작일부터 어제까지 비교한다. 시작일을 고르지 않으면 새 광고가 처음 노출된 다음 날부터.
+  // 같은 날 여러 지역의 실적이 있어도 한 번만 센다. 기록이 없는 날과 0건을 구분한다.
+  function comparisonCoverage(groups, dateOf, start, today) {
+    const dates = groups.map((rows) => new Set(rows.map(dateOf).filter((d) => start && d >= start && d < today)));
+    const completeDays = [...dates[0]].filter((d) => dates.every((set) => set.has(d))).length;
+    const missingDays = start ? Math.max(0, daysBetween(start, today) - completeDays) : 0;
+    return { completeDays, missingDays };
+  }
+
   function abCompare(rows, test, chosenStart, todayIso) {
     const own = test.ads.map((ad) => rows.filter((row) => row.platform === 'daangn' && row.creative_or_keyword === ad.id));
     const all = own.flat();
@@ -194,6 +202,7 @@
     }
     return {
       autoStart, start, through: end, days, weeks,
+      ...comparisonCoverage(own, (r) => r.perf_date, start, todayIso),
       ads: test.ads.map((ad, index) => ({ ...ad, ...pick(totals(days ? own[index] : [], start, end)) }))
     };
   }
@@ -440,30 +449,48 @@
   // 승패는 단정하지 않는다. 비교 기간이 2주가 안 됐거나 두 안 중 하나라도 클릭이 모자라면 "판단하지 않음"으로 둔다.
   const GOOGLE_AB_MIN_DAYS = 14;   // 요일·학습 영향을 한 번씩 거치도록 최소 2주(운영 합의: 14일마다 검토).
   const GOOGLE_AB_MIN_CLICKS = 30; // 두 안 모두 이보다 적으면 비율이 한두 번 클릭에 좌우된다.
-  function googleAbTestView(detail) {
+  function googleAbTestView(detail, todayIso = fromMs(Date.now() + 9 * 3600000)) {
     const list = (Array.isArray(detail?.campaignStatus) ? detail.campaignStatus : []).filter((c) => c && c.name && c.status !== 'REMOVED');
-    if (list.length < 2) return { ready: false };
-    const rows = Array.isArray(detail?.rows) ? detail.rows : [];
-    const baseline = list.find((c) => c.channel === 'PERFORMANCE_MAX') || list[0];
-    const challenger = list.find((c) => c !== baseline && c.channel === 'SEARCH') || list.find((c) => c !== baseline);
-    const rowsOf = (c) => rows.filter((r) => r.campaign === c.name && r.date);
-    const start = rowsOf(challenger).filter((r) => gnum(r.impressions) > 0).map((r) => r.date).sort()[0] || null;
-    const last = rows.map((r) => r.date).filter(Boolean).sort().pop() || null;
+    const active = list.filter((c) => c.status === 'ENABLED');
+    const pmax = active.filter((c) => c.channel === 'PERFORMANCE_MAX');
+    const search = active.filter((c) => c.channel === 'SEARCH');
+    if (pmax.length !== 1 || search.length !== 1) return { ready: false };
+    const [baseline, challenger] = [pmax[0], search[0]];
+    const rows = (Array.isArray(detail?.rows) ? detail.rows : []).filter((r) => r.date && r.date < todayIso);
+    // 이전 수집기는 상태 목록에 ID가 없다. 이름이 유일한 경우에만 호환한다.
+    const ambiguous = (c) => !c.campaignId && (list.filter((x) => x.name === c.name).length !== 1 ||
+      new Set(rows.filter((r) => r.campaign === c.name && r.campaignId).map((r) => String(r.campaignId))).size > 1);
+    if (ambiguous(baseline) || ambiguous(challenger) ||
+      (baseline.campaignId && String(baseline.campaignId) === String(challenger.campaignId))) return { ready: false };
+    const rowsOf = (c) => rows.filter((r) => c.campaignId ? String(r.campaignId) === String(c.campaignId) : r.campaign === c.name);
+    const pair = [rowsOf(baseline), rowsOf(challenger)];
+    const start = pair[1].filter((r) => gnum(r.impressions) > 0).map((r) => r.date).sort()[0] || null;
+    const last = pair.flat().map((r) => r.date).sort().pop() || null;
+    const coverage = comparisonCoverage(pair, (r) => r.date, start, todayIso);
     const build = (c, label) => {
       const sum = rowsOf(c).filter((r) => !start || r.date >= start).reduce((s, r) => ({ impressions: s.impressions + gnum(r.impressions), clicks: s.clicks + gnum(r.clicks), costMicros: s.costMicros + gnum(r.costMicros), conversions: s.conversions + gnum(r.conversions) }), { impressions: 0, clicks: 0, costMicros: 0, conversions: 0 });
       return googleRates({ ...googleCampaignInfo(c), ...sum, label, started: sum.impressions > 0, perConvMicros: sum.conversions > 0 ? sum.costMicros / sum.conversions : null });
     };
     const a = build(baseline, 'A'), b = build(challenger, 'B');
     const days = start && last ? daysBetween(start, last) + 1 : 0;
-    const reviewDate = start ? addDays(start, GOOGLE_AB_MIN_DAYS - 1) : null;
+    const reviewDate = start ? addDays(start, GOOGLE_AB_MIN_DAYS) : null;
     const md = (iso) => { const [, m, d] = iso.split('-').map(Number); return `${m}/${d}`; };
     let status, message;
     if (!b.started) { status = 'waiting'; message = `B안(${b.type})은 아직 광고가 나가지 않았어요. 첫 노출이 생긴 날부터 ${GOOGLE_AB_MIN_DAYS}일 동안 두 안을 같은 기간으로 비교해요.`; }
-    else if (days < GOOGLE_AB_MIN_DAYS || Math.min(a.clicks, b.clicks) < GOOGLE_AB_MIN_CLICKS) {
+    else if (detail.truncated || pair.some((group) => new Set(group.map((r) => r.date)).size !== group.length)) {
       status = 'running';
-      message = `비교 ${days}일째예요(${md(start)}부터). 2주가 지나고 두 안 모두 클릭이 ${GOOGLE_AB_MIN_CLICKS}회 이상 쌓이면 결과를 판단해요. 지금은 A안 ${a.clicks}회, B안 ${b.clicks}회예요. 가장 빠른 판단일은 ${md(reviewDate)}이에요.`;
-    } else { status = 'ready'; message = `비교 ${days}일째로 판단할 수 있는 기간이에요. 목표 달성 한 건당 광고비를 비교해 보세요. 목표 달성이 ${GOOGLE_LOW_CONVERSIONS}건 미만이면 우연일 수 있어요.`; }
-    return { ready: true, a, b, start, last, days, reviewDate, status, message, minDays: GOOGLE_AB_MIN_DAYS, minClicks: GOOGLE_AB_MIN_CLICKS };
+      message = '자료가 일부만 들어왔거나 같은 날이 두 번 집계돼 판단을 보류해요.';
+    } else if (coverage.missingDays) {
+      status = 'running';
+      message = `어제까지 두 안 모두 기록된 날은 ${coverage.completeDays}일이에요. ${coverage.missingDays}일치 기록이 불완전해 판단을 보류해요.`;
+    } else if (coverage.completeDays < GOOGLE_AB_MIN_DAYS || Math.min(a.clicks, b.clicks) < GOOGLE_AB_MIN_CLICKS) {
+      status = 'running';
+      message = `비교 ${days}일째예요(${md(start)}부터). 2주가 지나고 두 안 모두 클릭 ${GOOGLE_AB_MIN_CLICKS}회와 목표 달성 ${GOOGLE_LOW_CONVERSIONS}건 이상이 필요해요. 지금은 A안 ${a.clicks}회, B안 ${b.clicks}회예요. 가장 빠른 판단일은 ${md(reviewDate)}이에요.`;
+    } else if (Math.min(a.conversions, b.conversions) < GOOGLE_LOW_CONVERSIONS) {
+      status = 'running';
+      message = `두 안 모두 목표 달성이 ${GOOGLE_LOW_CONVERSIONS}건 이상 쌓일 때까지 판단을 보류해요.`;
+    } else { status = 'ready'; message = `비교 ${days}일째로 판단할 수 있는 기간이에요. 목표 달성 한 건당 광고비를 비교해 보세요. 두 방식은 노출 대상이 달라 참고용으로만 보세요.`; }
+    return { ready: true, ...coverage, a, b, start, last, days, reviewDate, status, message, minDays: GOOGLE_AB_MIN_DAYS, minClicks: GOOGLE_AB_MIN_CLICKS };
   }
   function googleCampaignView(detail) {
     const list = (Array.isArray(detail?.campaignStatus) ? detail.campaignStatus : []).filter((c) => c.status !== 'REMOVED');
