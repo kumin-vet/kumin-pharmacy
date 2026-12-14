@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pharmacy management</title>
-    <link rel="stylesheet" href="styles.css?v=20261213ui" />
+    <link rel="stylesheet" href="styles.css?v=20261214adui" />
     <link rel="stylesheet" href="structure-map.css?v=20261114f" />
   </head>
   <body>
@@ -350,7 +350,7 @@
           </section>
         </section>
 
-        <section class="view" id="adEfficiency">
+        <section class="view" id="adEfficiency" data-platform="naver">
           <section class="panel ad-top">
             <div class="ad-mode" id="adMode" role="status"></div>
             <div class="ad-filters">
@@ -359,6 +359,14 @@
               <div class="ad-filter"><span class="msg-label">매체</span><div class="msg-choices" id="adFilterPlatform" role="group" aria-label="매체"></div></div>
             </div>
           </section>
+
+          <details class="panel ad-block ad-cross-summary" id="adCrossSummary">
+            <summary id="adCrossHead">
+              <span class="ad-cross-title">전체 매체 한눈에 · 잘 통하는 검색어</span>
+              <span class="ad-cross-meta" id="adCrossMeta">데이터를 정리하는 중이에요…</span>
+            </summary>
+            <div class="ad-cross-body" id="adCrossBody"></div>
+          </details>
 
           <section class="panel ad-block" id="adLocalTotals"><div class="ad-kpi" id="adKpi"></div></section>
 
@@ -375,10 +383,12 @@
 
           <section class="panel ad-block" id="adGoogleBreakdown" hidden aria-label="구글 광고 보고서">
             <div id="adGoogleBody"></div>
-            <h4>날짜별 캠페인 실적</h4>
-            <div class="table-wrap"><table class="ad-table" id="adGoogleTable"></table></div>
-            <p class="ad-note">위에서 고른 기간의 구글 실적이에요. 목표 달성은 구글 광고 계정에 정해 둔 기준(전화·길찾기 등)으로 세요.</p>
-            <p><a href="https://business.google.com/add" target="_blank" rel="noopener noreferrer">구글 지도 약국 정보 확인 ↗</a> · <a href="https://ads.google.com/" target="_blank" rel="noopener noreferrer">구글 광고 열기 ↗</a></p>
+            <details class="ad-gsec" id="gsec-daily">
+              <summary class="ad-gsec-title">날짜별 캠페인 실적</summary>
+              <div class="table-wrap"><table class="ad-table" id="adGoogleTable"></table></div>
+              <p class="ad-note">위에서 고른 기간의 구글 실적이에요. 목표 달성은 구글 광고 계정에 정해 둔 기준(전화·길찾기 등)으로 세요.</p>
+            </details>
+            <p class="ad-ext-links"><a href="https://business.google.com/add" target="_blank" rel="noopener noreferrer">구글 지도 약국 정보 확인 ↗</a> · <a href="https://ads.google.com/" target="_blank" rel="noopener noreferrer">구글 광고 열기 ↗</a></p>
           </section>
 
           <section class="panel ad-block" id="adKakaoDetail" hidden aria-labelledby="adKakaoTitle">
@@ -396,14 +406,22 @@
           </section>
 
           <section class="panel ad-block" id="adAbSection" hidden>
-            <h3>당근 문구 비교</h3>
-            <p class="ad-note">기간과 상관없이 비교 시작일부터 어제까지예요. 두 문구를 같은 시기에 번갈아 내보낸 것이 아니라서 결과는 참고용이에요. 노출이 300회쯤 쌓이면 보기 좋아요.</p>
-            <p class="ad-ab-period" id="adAbPeriod"></p>
+            <div class="ad-ab-head">
+              <div>
+                <h3 id="adAbTitle">당근 A/B 문구 비교</h3>
+                <p class="ad-note" id="adAbDesc">지금 진행 중인 두 문구를 나란히 비교해요. 노출이 300회쯤 쌓이면 어느 문구가 더 잘 되는지 판단하기 좋아요.</p>
+              </div>
+              <button type="button" class="msg-choice ad-ab-config-btn" id="adAbConfigToggle" aria-expanded="false" aria-controls="adAbConfig">⚙ 비교 광고 바꾸기</button>
+            </div>
+            <div class="msg-choices ad-ab-rounds" id="adAbRounds" role="group" aria-label="A/B 테스트 회차 선택"></div>
+            <div class="ad-ab-config" id="adAbConfig" hidden></div>
+            <p class="ad-ab-period ad-gab-status" id="adAbPeriod" role="status"></p>
             <div class="ad-ab" id="adAb"></div>
             <div class="ad-ab-start"><label for="adAbStart">비교 시작일</label><input id="adAbStart" type="date" /><button type="button" class="msg-choice" id="adAbAuto" hidden>자동 날짜로</button></div>
             <details class="ad-form-details" id="adAbWeeksWrap"><summary>주별 보기</summary><div class="table-wrap"><table class="ad-table" id="adAbWeeks"></table></div></details>
-            <div class="ad-log">
-              <div class="ad-log-head"><h4>분석 기록</h4><button type="button" class="msg-choice" id="adLogOpen" aria-expanded="false" aria-controls="adLogForm">＋ 변경 기록 추가</button></div>
+            <details class="ad-form-details ad-log" id="adLogSection">
+              <summary id="adLogSummary">당근 변경 기록 보기</summary>
+              <div class="ad-log-head"><h4>당근 변경 기록</h4><button type="button" class="msg-choice" id="adLogOpen" aria-expanded="false" aria-controls="adLogForm">＋ 변경 기록 추가</button></div>
               <form class="ad-form ad-log-form" id="adLogForm" autocomplete="off" hidden>
                 <span class="msg-label">무엇을 바꿨나요?</span><div class="msg-choices" id="adLogKind" role="group" aria-label="바꾼 것"></div>
                 <label for="adLogDate">바꾼 날짜</label><input id="adLogDate" type="date" />
@@ -413,9 +431,16 @@
               </form>
               <p class="ad-note" id="adLogStatus" role="status" hidden></p>
               <div id="adLogPeriods"></div>
-              <details class="ad-form-details" id="adLogListWrap"><summary>기록 목록</summary><div id="adLogList"></div></details>
+              <details class="ad-form-details" id="adLogListWrap"><summary>전체 기록 목록</summary><div id="adLogList"></div></details>
               <p class="ad-note">바꾼 날은 전후가 섞여서 계산에서 빼고, 다음 날부터 새 구간으로 세요.</p>
-            </div>
+            </details>
+          </section>
+
+          <section class="panel ad-block" id="adNaverCampaignSection" hidden>
+            <h3>네이버 광고 방식 비교</h3>
+            <p class="ad-note">기존 플레이스 광고와 새로 만든 파워링크(키워드·문구 A/B) 성과를 나란히 비교해요.</p>
+            <p class="ad-ab-period ad-gab-status" id="adNaverCampaignStatus" role="status"></p>
+            <div class="ad-ab" id="adNaverCampaignCards"></div>
           </section>
 
           <section class="panel ad-block" id="adNaverDetail" hidden>
@@ -674,13 +699,13 @@
     <script src="config.js"></script>
     <script src="qr-code.js?v=20261129a"></script>
     <script src="messaging-core.js?v=20261129a"></script>
-    <script src="ad-core.js?v=20261212ab"></script>
+    <script src="ad-core.js?v=20261214adui"></script>
     <script src="ad-api.js?v=20261210review"></script>
     <script src="pet-registration-core.js?v=20261206a"></script>
     <script src="app.js?v=20261213ui"></script>
-    <script src="ad-google-view.js?v=20261210review"></script>
+    <script src="ad-google-view.js?v=20261214adui"></script>
     <script src="ad-kakao-core.js?v=20261211kakao"></script>
     <script src="ad-kakao-view.js?v=20261211kakao"></script>
-    <script src="ad-view.js?v=20261212ab"></script>
+    <script src="ad-view.js?v=20261214adui"></script>
   </body>
 </html>

@@ -39,12 +39,11 @@
       return list;
     };
 
-    // ---------- 요약 카드 ----------
+    // ---------- 요약 카드 (4열 균등) ----------
     const kpi = [
-      kpiCard('광고를 본 손님', t.usersPerDay === null ? '—' : `하루 ${fmtInt(Math.round(t.usersPerDay))}명`, '같은 분은 하루에 한 번만 센 수'),
-      kpiCard('노출', `${fmtInt(t.impressions)}회`),
+      kpiCard(view.allEstimated ? '광고비(예상)' : '광고비', won(t.cost), view.allEstimated ? '노출 1회 0.5원 · 부가세 별도' : '카카오 화면 기준'),
+      kpiCard('노출', `${fmtInt(t.impressions)}회`, t.usersPerDay === null ? '' : `하루 ${fmtInt(Math.round(t.usersPerDay))}명에게 보임`),
       kpiCard('클릭', `${fmtInt(t.clicks)}회`, `클릭률 ${pct(t.ctr)}`),
-      kpiCard(view.allEstimated ? '광고비(예상)' : '광고비', won(t.cost), view.allEstimated ? '노출 1회 0.5원으로 계산, 부가세 별도' : '카카오 화면 기준'),
       kpiCard('반응', `${fmtInt(t.reactions)}건`, '전화·길찾기·공유 등')
     ];
 

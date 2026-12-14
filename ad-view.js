@@ -9,23 +9,87 @@
     loaded: false, loading: false, loadError: false,
     real: { ads: [], sales: [], experiments: [], daangn: [], changes: [], kakao: { daily: [], place: [], area: [], age: [], reaction: [], failed: false } },
     filters: { period: '30d', from: '', to: '', platform: 'naver' },
-    regionSort: 'clicks', regionTrend: 'impressions', abStart: '', daangn: { sort: 'impressions', all: false }, naver: { connected: false, key: '', loading: false, result: null, request: 0 }, google: { key: '', request: 0, loading: false, result: null }, started: false
+    regionSort: 'clicks', regionTrend: 'impressions', abStart: '', abRound: 'r2', abCustom: null, abConfigOpen: false,
+    daangn: { sort: 'impressions', all: false }, naver: { connected: false, key: '', loading: false, result: null, request: 0 }, google: { key: '', request: 0, loading: false, result: null }, started: false
   };
   const data = () => state.real;
-  // 지금 하고 있는 문구 비교. ads는 [기존 광고, 새 광고] 순서이고 id는 당근 광고 번호다. 테스트가 바뀌면 여기만 고친다.
-  const AB_TEST = {
-    target: 300,
-    ads: [
-      { id: '1765506157525343000', label: 'A', title: '강동구 굽은다리역 반려동물 약국' },
-      { id: '1796124748222141000', label: 'B', title: '동물약국, 건강 부담 덜어드려요' }
-    ]
+  // 당근 A/B 테스트 회차 기록. 기본은 현재 진행 중인 2차이며, 화면에서 '비교 광고 바꾸기'로 바로 바꿀 수 있다.
+  const DAANGN_AB_ROUNDS = [
+    {
+      key: 'r2', round: 2, status: 'active', label: '2차 진행 중', target: 300, defaultStart: '2026-12-14',
+      ads: [
+        { id: '1796124748222141000', label: 'A', role: 'A · 유지안 (1차 승자)', title: '동물약국, 건강 부담 덜어드려요', keep: true },
+        { id: '1797147933715515000', label: 'B', role: 'B · 새 도전안 (2차)', title: '강아지 피부 가려움, 약·주사 상담' }
+      ]
+    },
+    {
+      key: 'r1', round: 1, status: 'done', label: '1차 완료 · 12/3~12/13', target: 300, from: '2026-12-03', to: '2026-12-13',
+      summary: '1차 완료 (12/3 ~ 12/13) · "동물약국, 건강 부담 덜어드려요"가 노출·클릭 모두 앞서 2차 기준안으로 유지했어요.',
+      ads: [
+        { id: '1765506157525343000', label: 'A', role: '종료됨 (OFF)', title: '강동구 굽은다리역 반려동물 약국', outcome: 'loser' },
+        { id: '1796124748222141000', label: 'B', role: '✓ 승리 · 유지됨', title: '동물약국, 건강 부담 덜어드려요', outcome: 'winner' }
+      ]
+    }
+  ];
+  const AB_CUSTOM_KEY = 'ad-daangn-ab-custom-v1';
+  const loadCustomAb = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(AB_CUSTOM_KEY) || 'null');
+      if (parsed && Array.isArray(parsed.ads) && parsed.ads.length === 2 && parsed.ads[0].id && parsed.ads[1].id) return parsed;
+    } catch { /* 저장 불가 시 기본값 사용 */ }
+    return null;
   };
-  const AB_START_KEY = `ad-ab-start-${AB_TEST.ads[1].id}`;
-  const savedAbStart = () => { try { return localStorage.getItem(AB_START_KEY) || ''; } catch { return ''; } };
-  function saveAbStart(value) {
-    state.abStart = value;
-    try { if (value) localStorage.setItem(AB_START_KEY, value); else localStorage.removeItem(AB_START_KEY); } catch { /* 저장이 막혀도 화면은 동작한다 */ }
+  function saveCustomAb(custom) {
+    state.abCustom = custom;
+    try { if (custom) localStorage.setItem(AB_CUSTOM_KEY, JSON.stringify(custom)); else localStorage.removeItem(AB_CUSTOM_KEY); } catch {}
+    state.abStart = custom?.start || '';
+    state.abRound = 'r2';
+    state.abConfigOpen = false;
     renderAll();
+  }
+  function activeDaangnTest() {
+    if (state.abRound === 'r1') return DAANGN_AB_ROUNDS[1];
+    if (state.abCustom) {
+      return {
+        key: 'r2', round: state.abCustom.round || 2, status: 'active', label: `${state.abCustom.round || 2}차 진행 중 (직접 선택)`,
+        target: 300, defaultStart: state.abCustom.start || '',
+        ads: [
+          { id: state.abCustom.ads[0].id, label: 'A', role: 'A · 유지안', title: state.abCustom.ads[0].title, keep: true },
+          { id: state.abCustom.ads[1].id, label: 'B', role: 'B · 새 도전안', title: state.abCustom.ads[1].title }
+        ]
+      };
+    }
+    return DAANGN_AB_ROUNDS[0];
+  }
+  const abStartKeyFor = (test) => `ad-ab-start-${test.ads[1].id}`;
+  const savedAbStart = (test = activeDaangnTest()) => { try { return localStorage.getItem(abStartKeyFor(test)) || ''; } catch { return ''; } };
+  function saveAbStart(value) {
+    const test = activeDaangnTest();
+    state.abStart = value;
+    try { if (value) localStorage.setItem(abStartKeyFor(test), value); else localStorage.removeItem(abStartKeyFor(test)); } catch { /* 저장이 막혀도 화면은 동작한다 */ }
+    renderAll();
+  }
+  function daangnChangesOnly(changes) {
+    if (!Array.isArray(changes)) return changes;
+    const otherPattern = /구글|카카오|네이버|Campaign #1|PMax|유튜브|소개 페이지|사이트링크|우리매장/i;
+    return changes.filter((item) => {
+      const memo = String(item.memo || '');
+      if (/당근/i.test(memo)) return true;
+      return !otherPattern.test(memo);
+    });
+  }
+  function daangnAdCatalog() {
+    const map = new Map();
+    data().ads.filter((r) => r.platform === 'daangn' && /^\d{10,}$/.test(r.creative_or_keyword || '')).forEach((r) => {
+      const id = r.creative_or_keyword;
+      const cur = map.get(id) || { id, title: r.memo || `광고 ${id.slice(-4)}`, lastDate: '', impressions: 0, clicks: 0 };
+      if (r.memo) cur.title = r.memo;
+      if (r.perf_date > cur.lastDate) cur.lastDate = r.perf_date;
+      cur.impressions += Number(r.impressions) || 0;
+      cur.clicks += Number(r.clicks) || 0;
+      map.set(id, cur);
+    });
+    return [...map.values()].sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || '') || b.impressions - a.impressions);
   }
 
   // ---------- 작은 도구 ----------
@@ -149,9 +213,17 @@
     const inc = Ad.kpiIncremental(experimentsFor('', state.filters.platform), data().sales, data().ads, getLocalDate());
     const cards = [
       kpiCard('광고비', fmtWon(cur.spend), '', deltaNode(adCompare(cur.spend, prv.spend))),
-      kpiCard('노출', fmtInt(cur.impressions), '', deltaNode(adCompare(cur.impressions, prv.impressions))),
+      kpiCard('노출', `${fmtInt(cur.impressions)}회`, '', deltaNode(adCompare(cur.impressions, prv.impressions))),
       kpiCard('클릭', `${fmtInt(cur.clicks)}회`, cur.clicks ? `한 번에 ${fmtWon(cur.cpc)} · 클릭률 ${fmtPct(cur.ctr)}` : '', deltaNode(adCompare(cur.clicks, prv.clicks)))
     ];
+    if (state.filters.platform === 'naver') {
+      const rank = (v) => (v ? `${v.toFixed(1)}번째` : '—');
+      const nd = state.naver.result?.detail ? Ad.naverDetailView(state.naver.result.detail) : null;
+      cards.push(kpiCard('평균 노출 순위', nd ? rank(nd.ranks.all) : (state.naver.loading ? '확인 중…' : '—'), nd ? `모바일 ${rank(nd.ranks.mobile)} · PC ${rank(nd.ranks.pc)}` : '작을수록 위쪽에 보여요', null));
+    } else if (state.filters.platform === 'daangn') {
+      const dayCount = Math.max(1, Ad.daysBetween(ctx.range.from, ctx.range.to) + 1);
+      cards.push(kpiCard('하루 평균 노출', `${Math.round(cur.impressions / dayCount).toLocaleString('ko-KR')}회`, `${dayCount}일 기준`, null));
+    }
     if (cur.actions) cards.push(kpiCard('문의·전화·길찾기·쿠폰', `${fmtInt(cur.actions)}건`, `문의 ${fmtInt(cur.inquiries)} · 전화 ${fmtInt(cur.calls)} · 길찾기 ${fmtInt(cur.directions)} · 쿠폰 ${fmtInt(cur.coupon_uses)}`, deltaNode(adCompare(cur.actions, prv.actions))));
     if (curDirect.directCount || curDirect.estimatedCount) cards.push(kpiCard('광고로 온 매출', fmtWon(curDirect.directRevenue), `광고비의 ${fmtRoas(curDirect.roas)}${curDirect.estimatedCount ? ` · 직원 추정 ${fmtWon(curDirect.estimatedRevenue)}(참고)` : ''}`, deltaNode(adCompare(curDirect.directRevenue, prvDirect.directRevenue))));
     if (inc.state === 'ok') cards.push(kpiCard('광고로 늘어난 매출(추정)', fmtWon(inc.incremental), `광고비의 ${fmtRoas(inc.roas)} · 지역 실험 ${inc.count}개 기준`, null));
@@ -159,37 +231,301 @@
     kpi.dataset.state = inc.state;
   }
 
-  // ---------- 문구 비교 ----------
-  // 숫자만 보여 주고 어느 쪽이 나은지는 사용자가 판단한다.
-  function abCard(ad, days) {
+  // ---------- 전체 매체 한눈에 · 잘 통하는 검색어 (크로스-플랫폼 키워드 학습 요약) ----------
+  const GENERIC_CLINIC_RE = /^(?:동물병원|강아지동물병원|고양이동물병원|24시동물병원|야간동물병원|동물병원추천)$/;
+  function isTransferableKeyword(label) {
+    const clean = String(label || '').replace(/\s+/g, '');
+    if (!clean || clean === '구민동물병원') return false;
+    if (GENERIC_CLINIC_RE.test(clean)) return clean !== '동물병원';
+    if (/(?:동물병원|동물의료센터|메디컬센터)$/.test(clean)) return false;
+    return true;
+  }
+  function renderCrossSummary(ctx) {
+    const meta = $('#adCrossMeta');
+    const body = $('#adCrossBody');
+    if (!meta || !body) return;
+    if (!state.loaded || !ctx.range) {
+      meta.textContent = '데이터를 정리하는 중이에요…';
+      body.replaceChildren();
+      return;
+    }
+    const naverSum = Ad.summarize(Ad.filterRows(data().ads, { from: ctx.range.from, to: ctx.range.to, platform: 'naver' }));
+    const daangnSum = Ad.summarize(Ad.filterRows(data().ads, { from: ctx.range.from, to: ctx.range.to, platform: 'daangn' }));
+    const kakaoView = window.AdKakaoCore ? window.AdKakaoCore.kakaoView(data().kakao, ctx.range) : null;
+    const kakaoTotals = kakaoView?.hasData ? kakaoView.totals : { cost: 0, impressions: 0, clicks: 0, ctr: null };
+    const googleDetail = state.google.result?.detail ? Ad.googleDetailView(state.google.result.detail) : null;
+    const googleTotals = googleDetail ? googleDetail.totals : null;
+    const googleSpend = googleTotals ? (googleTotals.costMicros || 0) / 1000000 : null;
+
+    // 당근 검색어(+ 구글 검색어가 불러와져 있으면 함께) 집계
+    const kwView = Ad.daangnDetailView(data().daangn, ctx.range, 'clicks');
+    const kwList = kwView.keywords.map((k) => ({ ...k, source: '당근' }));
+    if (googleDetail?.searchTerms?.length) {
+      googleDetail.searchTerms.forEach((k) => {
+        if (!k.label) return;
+        kwList.push({ label: k.label, impressions: k.impressions, clicks: k.clicks, ctr: k.ctr, spend: (k.costMicros || 0) / 1000000, source: '구글' });
+      });
+    }
+    const goodKws = kwList
+      .filter((k) => k.clicks > 0 && isTransferableKeyword(k.label))
+      .sort((a, b) => (b.clicks - a.clicks) || ((b.ctr || 0) - (a.ctr || 0)))
+      .slice(0, 5);
+    const wasteKws = kwList
+      .filter((k) => k.clicks === 0 && k.impressions >= 10)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 5);
+
+    const totalSpend = naverSum.spend + daangnSum.spend + (kakaoTotals.cost || 0) + (googleSpend || 0);
+    const totalClicks = naverSum.clicks + daangnSum.clicks + (kakaoTotals.clicks || 0) + (googleTotals?.clicks || 0);
+    meta.replaceChildren(
+      el('span', 'ad-cross-stat', `광고비 ${fmtWon(totalSpend)} · 클릭 ${fmtInt(totalClicks)}회${googleTotals ? '' : ' (구글 제외)'}`),
+      ...(goodKws.length ? [el('span', 'ad-badge is-good', `잘 통하는 말 ${goodKws.length}개`)] : []),
+      ...(wasteKws.length ? [el('span', 'ad-badge is-warn', `제외 검토 ${wasteKws.length}개`)] : [])
+    );
+
+    const platGrid = el('div', 'ad-cross-platforms');
+    const platCards = [
+      { key: 'naver', name: '네이버', spend: fmtWon(naverSum.spend), clicks: `${fmtInt(naverSum.clicks)}회`, sub: naverSum.clicks ? `클릭당 ${fmtWon(naverSum.cpc)}` : `노출 ${fmtInt(naverSum.impressions)}회` },
+      { key: 'daangn', name: '당근', spend: fmtWon(daangnSum.spend), clicks: `${fmtInt(daangnSum.clicks)}회`, sub: daangnSum.clicks ? `클릭당 ${fmtWon(daangnSum.cpc)} · ${fmtPct(daangnSum.ctr)}` : `노출 ${fmtInt(daangnSum.impressions)}회` },
+      { key: 'google', name: '구글', spend: googleSpend !== null ? fmtWon(googleSpend) : '구글 탭에서 확인', clicks: googleTotals ? `${fmtInt(googleTotals.clicks)}회` : '—', sub: googleTotals ? `클릭률 ${fmtPct(googleTotals.ctr)}` : '누르면 바로 불러와요' },
+      { key: 'kakao', name: '카카오', spend: kakaoView?.hasData ? fmtWon(kakaoTotals.cost) : '—', clicks: kakaoView?.hasData ? `${fmtInt(kakaoTotals.clicks)}회` : '—', sub: kakaoView?.hasData ? `반응 ${fmtInt(kakaoTotals.reactions)}건` : '어제까지 집계' }
+    ];
+    platCards.forEach((p) => {
+      const btn = el('button', `ad-cross-pcard is-${p.key}`);
+      btn.type = 'button';
+      if (state.filters.platform === p.key) btn.classList.add('is-current');
+      btn.append(el('span', 'ad-cross-pname', p.name), el('strong', '', p.spend), el('span', 'ad-cross-pclick', `클릭 ${p.clicks}`), el('small', '', p.sub));
+      btn.addEventListener('click', () => {
+        state.filters.platform = p.key;
+        renderFilters();
+        renderAll();
+      });
+      platGrid.append(btn);
+    });
+
+    const kwGrid = el('div', 'ad-cross-kw-grid');
+    const goodBox = el('div', 'ad-cross-kw-box');
+    goodBox.append(el('h4', '', '👍 손님이 자주 누르는 검색어 (다른 매체에도 써볼 말)'));
+    if (goodKws.length) {
+      const ul = el('ul', 'ad-cross-kw-list');
+      goodKws.forEach((k) => {
+        const li = el('li', '');
+        const left = el('div', '');
+        left.append(el('strong', '', k.label), el('span', 'ad-cross-kw-sub', `${k.source} · 클릭 ${fmtInt(k.clicks)}회 (${fmtPct(k.ctr)})`));
+        const rec = k.source === '당근' ? '네이버·구글 추천' : '당근·네이버 추천';
+        li.append(left, el('span', 'ad-badge is-good', rec));
+        ul.append(li);
+      });
+      goodBox.append(ul);
+    } else {
+      goodBox.append(el('p', 'ad-note', '이 기간에는 클릭이 발생한 검색어가 아직 없어요.'));
+    }
+
+    const wasteBox = el('div', 'ad-cross-kw-box is-neg');
+    wasteBox.append(el('h4', '', '⚠️ 보기만 하고 안 누르는 검색어 (제외 검토)'));
+    if (wasteKws.length) {
+      const ul = el('ul', 'ad-cross-kw-list');
+      wasteKws.forEach((k) => {
+        const li = el('li', '');
+        const left = el('div', '');
+        left.append(el('strong', '', k.label), el('span', 'ad-cross-kw-sub', `${k.source} · 노출 ${fmtInt(k.impressions)}회 · 클릭 0회`));
+        li.append(left, el('span', 'ad-badge is-warn', '제외 검토'));
+        ul.append(li);
+      });
+      wasteBox.append(ul);
+    } else {
+      wasteBox.append(el('p', 'ad-note', '노출 10회 이상인데 클릭이 없는 검색어가 없어요.'));
+    }
+    kwGrid.append(goodBox, wasteBox);
+    body.replaceChildren(platGrid, kwGrid, el('p', 'ad-note', '당근·구글에서 손님이 직접 친 검색어를 모아 정리했어요. 잘 통하는 말은 다른 매체 키워드·문구에도 써 보세요.'));
+  }
+
+  // ---------- 문구 비교 (당근 1차·2차 전환 + 클릭형 비교 광고 변경) ----------
+  function abCard(ad, days, test) {
     const card = el('article', 'ad-ab-card');
-    const head = el('p', 'ad-ab-title'); head.append(el('span', 'ad-ab-label', `${ad.label}안`), el('span', '', ad.title));
+    if (ad.outcome === 'winner') card.classList.add('is-winner');
+    if (ad.outcome === 'loser') card.classList.add('is-loser');
+    const head = el('p', 'ad-ab-title');
+    const badgeClass = `ad-ab-label${ad.keep ? ' is-keep' : ''}${ad.outcome === 'winner' ? ' is-win' : ''}${ad.outcome === 'loser' ? ' is-off' : ''}`;
+    head.append(el('span', badgeClass, ad.role || `${ad.label}안`), el('span', '', ad.title));
+    const hero = el('div', 'ad-ab-hero');
+    [
+      ['클릭률', fmtPct(ad.ctr)],
+      ['클릭당 비용', ad.clicks ? fmtWon(ad.spend / ad.clicks) : '—']
+    ].forEach(([name, value]) => {
+      const box = el('div', 'ad-ab-hero-item');
+      box.append(el('span', '', name), el('strong', '', value));
+      hero.append(box);
+    });
     const numbers = el('dl', 'ad-ab-numbers');
-    [...(days ? [['하루 노출', `${Math.round((ad.impressions / days) * 10) / 10}회`]] : []), ['노출', `${fmtInt(ad.impressions)}회`], ['클릭', `${fmtInt(ad.clicks)}회`], ['클릭률', fmtPct(ad.ctr)], ['클릭당 비용', ad.clicks ? fmtWon(ad.spend / ad.clicks) : '—'], ['광고비', fmtWon(ad.spend)]].forEach(([name, value]) => {
+    [...(days ? [['하루 노출', `${Math.round((ad.impressions / days) * 10) / 10}회`]] : []), ['노출', `${fmtInt(ad.impressions)}회`], ['클릭', `${fmtInt(ad.clicks)}회`], ['광고비', fmtWon(ad.spend)]].forEach(([name, value]) => {
       const box = el('div'); box.append(el('dt', '', name), el('dd', '', value)); numbers.append(box);
     });
-    const done = ad.impressions >= AB_TEST.target;
+    const target = test.target || 300;
+    const done = ad.impressions >= target;
     const bar = el('span', 'ad-ab-bar'); bar.setAttribute('aria-hidden', 'true');
-    const fill = el('span'); fill.style.width = `${Math.min(100, Math.round((ad.impressions / AB_TEST.target) * 100))}%`; bar.append(fill);
-    card.classList.toggle('is-done', done);
-    card.append(head, numbers, bar, el('p', 'ad-ab-progress', done ? `노출 ${AB_TEST.target}회를 넘었어요` : `노출 ${fmtInt(ad.impressions)} / ${AB_TEST.target}회`));
+    const fill = el('span'); fill.style.width = `${Math.min(100, Math.round((ad.impressions / target) * 100))}%`; bar.append(fill);
+    if (test.status !== 'done') card.classList.toggle('is-done', done);
+    const progText = ad.outcome === 'winner'
+      ? `1차 승리 · 노출 ${fmtInt(ad.impressions)}회 · 클릭 ${fmtInt(ad.clicks)}회`
+      : ad.outcome === 'loser'
+        ? `1차 종료 · 노출 ${fmtInt(ad.impressions)}회 · 클릭 ${fmtInt(ad.clicks)}회`
+        : done ? `노출 ${target}회를 넘었어요` : `노출 ${fmtInt(ad.impressions)} / ${target}회`;
+    card.append(head, hero, numbers, bar, el('p', 'ad-ab-progress', progText));
     return card;
   }
+
+  function renderAbConfig(test) {
+    const box = $('#adAbConfig');
+    if (!box) return;
+    box.hidden = !state.abConfigOpen || state.abRound !== 'r2';
+    const btn = $('#adAbConfigToggle');
+    if (btn) {
+      btn.hidden = state.abRound !== 'r2';
+      btn.setAttribute('aria-expanded', String(!box.hidden));
+      btn.textContent = box.hidden ? '⚙ 비교 광고 바꾸기' : '닫기';
+    }
+    if (box.hidden) return;
+    const catalog = daangnAdCatalog();
+    let pickA = test.ads[0].id;
+    let pickB = test.ads[1].id;
+    const form = el('div', 'ad-ab-picker');
+    form.append(el('p', 'ad-ab-picker-title', '다음 회차 A/B 비교할 두 광고를 눌러 골라 주세요 (ID 입력 불필요)'));
+    const makeGroup = (heading, currentId, onPick) => {
+      const wrap = el('div', 'ad-ab-picker-group');
+      wrap.append(el('span', 'msg-label', heading));
+      const choices = el('div', 'msg-choices');
+      catalog.slice(0, 6).forEach((item) => {
+        const b = el('button', 'msg-choice', `${item.title} (${fmtInt(item.impressions)}회)`);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(item.id === currentId));
+        b.addEventListener('click', () => {
+          onPick(item.id);
+          choices.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
+          b.setAttribute('aria-pressed', 'true');
+        });
+        choices.append(b);
+      });
+      wrap.append(choices);
+      return wrap;
+    };
+    form.append(
+      makeGroup('1. 기준(유지) 광고 선택', pickA, (id) => { pickA = id; }),
+      makeGroup('2. 새 도전 광고 선택', pickB, (id) => { pickB = id; })
+    );
+    const startRow = el('div', 'ad-ab-start');
+    const dateInput = el('input'); dateInput.type = 'date'; dateInput.value = state.abStart || test.defaultStart || getLocalDate();
+    startRow.append(el('label', '', '비교 시작일'), dateInput);
+    const warn = el('p', 'msg-warning', ''); warn.hidden = true;
+    const actions = el('div', 'msg-choices');
+    const saveBtn = el('button', 'login-button', '이 조합으로 비교하기'); saveBtn.type = 'button';
+    saveBtn.addEventListener('click', () => {
+      if (!pickA || !pickB || pickA === pickB) { warn.textContent = '서로 다른 두 광고를 골라 주세요.'; warn.hidden = false; return; }
+      const itemA = catalog.find((c) => c.id === pickA);
+      const itemB = catalog.find((c) => c.id === pickB);
+      saveCustomAb({ round: (state.abCustom?.round || 2), start: dateInput.value, ads: [{ id: pickA, title: itemA?.title || pickA }, { id: pickB, title: itemB?.title || pickB }] });
+    });
+    actions.append(saveBtn);
+    if (state.abCustom) {
+      const resetBtn = el('button', 'msg-choice', '기본 2차로 되돌리기'); resetBtn.type = 'button';
+      resetBtn.addEventListener('click', () => saveCustomAb(null));
+      actions.append(resetBtn);
+    }
+    form.append(startRow, warn, actions);
+    box.replaceChildren(form);
+  }
+
+  function compareFixedRange(rows, test) {
+    const own = test.ads.map((ad) => rows.filter((row) => row.platform === 'daangn' && row.creative_or_keyword === ad.id && row.perf_date >= test.from && row.perf_date <= test.to));
+    const days = Ad.daysBetween(test.from, test.to) + 1;
+    const pick = (list) => {
+      const s = Ad.summarize(list);
+      return { impressions: s.impressions, clicks: s.clicks, spend: s.spend, ctr: s.ctr };
+    };
+    return {
+      start: test.from, through: test.to, days, weeks: [], completeDays: days, missingDays: 0,
+      ads: test.ads.map((ad, i) => ({ ...ad, ...pick(own[i]) }))
+    };
+  }
+
   function renderAb() {
     const section = $('#adAbSection');
-    const result = state.filters.platform === 'naver' ? null : Ad.abCompare(data().ads, AB_TEST, state.abStart, getLocalDate());
-    section.hidden = !result;
-    if (!result) return;
-    renderLog();
-    $('#adAbPeriod').textContent = !result.start
-      ? '새 광고(B안)가 처음 노출된 다음 날부터 세요. 아직 노출 기록이 없어요.'
-      : result.days ? `${fmtDate(result.start)} ~ ${fmtDate(result.through)} · ${result.days}일째` : `${fmtDate(result.start)}부터 세요. 아직 저장된 기록이 없어요.`;
-    $('#adAb').replaceChildren(...result.ads.map((ad) => abCard(ad, result.days)));
+    if (state.filters.platform !== 'daangn') { section.hidden = true; return; }
+    const hasDaangn = data().ads.some((r) => r.platform === 'daangn');
+    section.hidden = !hasDaangn;
+    if (!hasDaangn) return;
+
+    const activeTest = activeDaangnTest();
+    const roundOptions = [
+      { value: 'r2', label: `● ${state.abCustom ? `${state.abCustom.round || 2}차 진행 중` : '2차 진행 중 · 12/14~'}` },
+      { value: 'r1', label: '✓ 1차 완료 · 12/3~12/13' }
+    ];
+    makeChips($('#adAbRounds'), roundOptions, (v) => state.abRound === v, (v) => { state.abRound = v; state.abConfigOpen = false; renderAb(); });
+    renderAbConfig(activeTest);
+
+    const isArchived = activeTest.status === 'done';
+    const chosenStart = isArchived ? '' : (state.abStart || activeTest.defaultStart || '');
+    const result = isArchived
+      ? compareFixedRange(data().ads, activeTest)
+      : (Ad.abCompare(data().ads, activeTest, chosenStart, getLocalDate()) || {
+          start: chosenStart, through: null, days: 0, weeks: [], completeDays: 0, missingDays: 0,
+          ads: activeTest.ads.map((ad) => ({ ...ad, impressions: 0, clicks: 0, spend: 0, ctr: null }))
+        });
+
+    renderLog(activeTest);
+    const periodEl = $('#adAbPeriod');
+    periodEl.classList.remove('is-waiting', 'is-building', 'is-ready');
+    if (isArchived) {
+      periodEl.classList.add('is-ready');
+      periodEl.textContent = activeTest.summary;
+    } else if (!result.start) {
+      periodEl.classList.add('is-waiting');
+      periodEl.textContent = '새 도전 광고(B안)가 처음 노출된 다음 날부터 자동으로 세요. 아직 노출 기록이 없어요.';
+    } else if (!result.days) {
+      periodEl.classList.add('is-waiting');
+      periodEl.textContent = `${fmtDate(result.start)}부터 2차 비교를 시작해요. 첫 마감 데이터는 다음 날 아침에 쌓여요.`;
+    } else {
+      const bothReady = result.ads.every((a) => a.impressions >= (activeTest.target || 300));
+      periodEl.classList.add(bothReady ? 'is-ready' : 'is-building');
+      periodEl.textContent = `${fmtDate(result.start)} ~ ${fmtDate(result.through)} · ${result.days}일째 · 어제까지 양쪽 기록 ${result.completeDays}일${result.missingDays ? ` (${result.missingDays}일 불완전)` : ''}`;
+    }
+
+    $('#adAb').replaceChildren(...result.ads.map((ad) => abCard(ad, result.days, activeTest)));
+    const startWrap = $('#adAbStart').closest('.ad-ab-start');
+    if (startWrap) startWrap.hidden = isArchived;
     $('#adAbStart').value = result.start || '';
-    $('#adAbAuto').hidden = !state.abStart;
-    $('#adAbWeeksWrap').hidden = !result.weeks.length;
+    $('#adAbAuto').hidden = isArchived || !state.abStart;
+    $('#adAbWeeksWrap').hidden = isArchived || !result.weeks.length;
     renderTable($('#adAbWeeks'), ['기간', ...result.ads.flatMap((ad) => [`${ad.label} 노출`, `${ad.label} 클릭`])],
       result.weeks.map((week) => ({ cells: [`${fmtDate(week.from)}~${fmtDate(week.to)}`, ...week.ads.flatMap((ad) => [fmtInt(ad.impressions), fmtInt(ad.clicks)])] })), '');
+  }
+
+  // ---------- 네이버 캠페인 비교 (플레이스 vs 파워링크) ----------
+  function renderNaverCampaigns(ctx) {
+    const section = $('#adNaverCampaignSection');
+    if (!section) return;
+    if (state.filters.platform !== 'naver' || !ctx.range) { section.hidden = true; return; }
+    section.hidden = false;
+    const naverRows = ctx.cur;
+    const placeRows = naverRows.filter((r) => /플레이스|퀵스타트/i.test(r.campaign_name || ''));
+    const powerRows = naverRows.filter((r) => /파워링크|SNS인사이트/i.test(r.campaign_name || ''));
+    const placeSum = Ad.summarize(placeRows);
+    const powerSum = Ad.summarize(powerRows);
+    const days = Math.max(1, Ad.daysBetween(ctx.range.from, ctx.range.to) + 1);
+    const statusEl = $('#adNaverCampaignStatus');
+    statusEl.classList.remove('is-waiting', 'is-building', 'is-ready');
+    if (!powerSum.impressions) {
+      statusEl.classList.add('is-waiting');
+      statusEl.textContent = '새 파워링크 캠페인(3개 그룹 · 문구 A/B 6개)은 비즈머니 충전 후 노출이 시작되면 자동으로 여기에 나란히 비교돼요.';
+    } else {
+      statusEl.classList.add('is-building');
+      statusEl.textContent = `선택 기간(${fmtDate(ctx.range.from)} ~ ${fmtDate(ctx.range.to)}) 기준 기존 플레이스 광고와 새 파워링크 성과를 나란히 비교해요.`;
+    }
+    const items = [
+      { label: 'A', role: 'A · 기존 플레이스 (자동)', title: '퀵스타트_플레이스#1', keep: true, ...placeSum },
+      { label: 'B', role: 'B · 새 파워링크 (키워드·문구 A/B)', title: '구민_파워링크_SNS인사이트_1213 (피부·심장사상충·고양이)', ...powerSum }
+    ];
+    $('#adNaverCampaignCards').replaceChildren(...items.map((ad) => abCard(ad, days, { target: 300, status: 'active' })));
   }
 
   // ---------- 분석 기록(문구 비교 중에 바꾼 것) ----------
@@ -241,20 +577,24 @@
     row.append(text, del, confirmBox);
     return row;
   }
-  function renderLog() {
-    const changes = data().changes;
+  function renderLog(test = activeDaangnTest()) {
+    const allChanges = data().changes;
+    const changes = daangnChangesOnly(allChanges);
     const status = $('#adLogStatus');
-    $('#adLogOpen').disabled = !changes;
-    $('#adLogListWrap').hidden = !changes;
-    if (!changes) {
+    const summaryEl = $('#adLogSummary');
+    if (summaryEl) summaryEl.textContent = Array.isArray(changes) ? `당근 변경 기록 보기 (${changes.length}건)` : '당근 변경 기록 보기';
+    $('#adLogOpen').disabled = !allChanges;
+    $('#adLogListWrap').hidden = !allChanges;
+    if (!allChanges) {
       status.hidden = false; status.textContent = '기록을 불러오지 못했어요. 광고 효율 메뉴를 다시 눌러 주세요.';
       $('#adLogForm').hidden = true; $('#adLogPeriods').replaceChildren(); return;
     }
-    const periods = Ad.abPeriods(data().ads, AB_TEST, changes, state.abStart, getLocalDate());
+    const chosenStart = test.status === 'done' ? test.from : (state.abStart || test.defaultStart || '');
+    const periods = test.status === 'done' ? [] : Ad.abPeriods(data().ads, test, changes, chosenStart, getLocalDate());
     status.hidden = periods.length > 0;
-    status.textContent = '문구를 바꾼 날을 기록해 두면, 바꾼 날을 기준으로 앞뒤 결과를 나눠 보여 드려요.';
+    status.textContent = '당근 문구·입찰가를 바꾼 날을 기록해 두면, 바꾼 날을 기준으로 앞뒤 결과를 나눠 보여 드려요.';
     $('#adLogPeriods').replaceChildren(...(periods.length > 1 ? periods.map(periodCard) : []));
-    $('#adLogList').replaceChildren(...(changes.length ? [...changes].reverse().map(changeRow) : [el('p', 'empty-message', '아직 기록이 없어요.')]));
+    $('#adLogList').replaceChildren(...(changes.length ? [...changes].reverse().map(changeRow) : [el('p', 'empty-message', '아직 당근 변경 기록이 없어요.')]));
   }
   function initLogForm() {
     const form = { kind: '' };
@@ -303,18 +643,30 @@
     try { result = await window.AdApi.fetchNaverDetail(range, invokeFunction); }
     catch { result = { detail: null, message: '네이버에서 불러오지 못했어요. 위의 기간을 다시 눌러 주세요.' }; }
     if (request !== n.request) return; // 그 사이에 다른 기간을 눌렀다
-    n.loading = false; n.result = result; renderNaverDetail();
+    n.loading = false; n.result = result;
+    if (state.filters.platform === 'naver') renderKpi(buildContext());
+    renderNaverDetail();
   }
-  // 기기·지역은 막대 없이 숫자만 보여 준다.
-  function shareStats(title, items) {
+  // 기기·지역은 막대 없이 숫자만 보여 준다. 항목이 많으면 상위 limit개만 기본 노출하고 나머지는 접는다.
+  function shareStats(title, items, limit = 0) {
     const box = el('div', 'ad-stat'); box.append(el('h4', '', title));
-    const list = el('dl');
-    items.forEach((item) => {
-      const row = el('div');
-      row.append(el('dt', '', item.name), el('dd', '', `${fmtInt(item.impressions)}회 (${Math.round(item.share * 100)}%)${item.clicks ? ` · 클릭 ${fmtInt(item.clicks)}` : ''}`));
-      list.append(row);
-    });
-    box.append(list);
+    const shown = limit && items.length > limit ? items.slice(0, limit) : items;
+    const rest = limit && items.length > limit ? items.slice(limit) : [];
+    const buildList = (rows) => {
+      const list = el('dl');
+      rows.forEach((item) => {
+        const row = el('div');
+        row.append(el('dt', '', item.name), el('dd', '', `${fmtInt(item.impressions)}회 (${Math.round(item.share * 100)}%)${item.clicks ? ` · 클릭 ${fmtInt(item.clicks)}` : ''}`));
+        list.append(row);
+      });
+      return list;
+    };
+    box.append(buildList(shown));
+    if (rest.length) {
+      const more = el('details', 'ad-gmini');
+      more.append(el('summary', '', `나머지 ${rest.length}개 지역 더 보기`), buildList(rest));
+      box.append(more);
+    }
     return box;
   }
   // 위 줄은 노출, 아래 줄은 클릭(눈금이 서로 다르다). items: [{ label, impressions, clicks }]
@@ -345,15 +697,7 @@
     const view = Ad.naverDetailView(n.result.detail);
     if (!view.totals.impressions) { summary.textContent = '이 기간에는 네이버 광고가 보인 기록이 없어요.'; body.replaceChildren(); return; }
     summary.textContent = `${view.summary}${n.result.failed ? ' (일부 값은 받지 못했어요.)' : ''}`;
-    const rank = (value) => (value ? `${value.toFixed(1)}번째` : '—');
-    const cards = el('div', 'ad-kpi ad-naver-kpi');
-    cards.append(
-      kpiCard('노출', `${fmtInt(view.totals.impressions)}회`),
-      kpiCard('클릭', `${fmtInt(view.totals.clicks)}회`),
-      kpiCard('광고비', fmtWon(view.totals.spend)),
-      kpiCard('평균 노출 순위', rank(view.ranks.all), `모바일 ${rank(view.ranks.mobile)} · PC ${rank(view.ranks.pc)}`)
-    );
-    const children = [cards];
+    const children = [];
     let chart = null;
     if (view.hours.length) {
       const max = Math.max(...view.hours.map((h) => h.impressions), 1);
@@ -363,9 +707,9 @@
       axis.append(...view.hours.map((h) => { const item = el('li', 'ad-bar-col'); item.append(el('p', 'ad-bar-label', h.label)); return item; }));
       const inner = el('div', 'ad-bars-inner'); inner.append(bars, axis);
       chart = el('div', 'ad-bars'); chart.id = 'adNaverHours'; chart.append(inner);
-      children.push(el('h4', 'ad-naver-title', '시간대별 노출'), chart);
+      children.push(el('h4', 'ad-naver-title', '시간대별 노출 (0시 ~ 23시)'), chart);
     }
-    const pair = el('div', 'ad-stat-pair'); pair.append(shareStats('기기', view.devices), shareStats('지역(시·도)', view.regions));
+    const pair = el('div', 'ad-stat-pair'); pair.append(shareStats('기기', view.devices), shareStats('지역(시·도)', view.regions, 5));
     children.push(pair);
     if (view.weekdays.length) children.push(el('h4', 'ad-naver-title', '요일별 노출·클릭'), pairChart('adNaverWeek', '요일별', view.weekdays));
     body.replaceChildren(...children);
@@ -434,7 +778,11 @@
     $('#adDaangnSummary').textContent = !range ? '기간을 확인해 주세요.' : view.through ? `${fmtDate(view.through)}까지 저장된 값이에요.` : '이 기간에는 저장된 값이 없어요.';
     const shown = d.all ? view.keywords : view.keywords.slice(0, KEYWORD_ROWS);
     renderTable($('#adKeywordTable'), ['검색어', '노출', '클릭', '클릭률', '광고비'],
-      shown.map((k) => ({ cells: [k.label, fmtInt(k.impressions), fmtInt(k.clicks), fmtPct(k.ctr), fmtWon(k.spend)] })), '해당하는 검색어가 없어요.');
+      shown.map((k) => {
+        const first = el('span', 'ad-gterm'); first.append(el('span', '', k.label));
+        if (k.clicks) first.append(el('span', 'ad-badge is-good', '클릭 있음'));
+        return { className: k.clicks ? 'is-hit' : '', cells: [{ node: first }, fmtInt(k.impressions), fmtInt(k.clicks), fmtPct(k.ctr), fmtWon(k.spend)] };
+      }), '해당하는 검색어가 없어요.');
     const more = $('#adKeywordMore');
     more.hidden = view.keywords.length <= KEYWORD_ROWS;
     more.textContent = d.all ? '접기' : `검색어 모두 보기 (${fmtInt(view.keywords.length)}개)`;
@@ -769,9 +1117,11 @@
     if (request !== g.request) return;
     g.result = result; g.loading = false; g.fetchedAt = result.detail ? new Date().toISOString() : null;
     if (state.filters.platform === 'google') renderGoogle();
+    renderCrossSummary(buildContext());
   }
   function renderAll() {
     if (!$('#adEfficiency')) return;
+    $('#adEfficiency').dataset.platform = state.filters.platform;
     const googleSelected = state.filters.platform === 'google';
     const kakaoSelected = state.filters.platform === 'kakao';
     $('#adEfficiency').classList.toggle('show-kakao-only', kakaoSelected);
@@ -781,21 +1131,24 @@
     $('#adGoogleDetail').hidden = !googleSelected;
     $('#adEntry').hidden = state.filters.platform !== 'naver';
     $('#adGoogleBreakdown').hidden = !googleSelected;
+    if ($('#adNaverCampaignSection')) $('#adNaverCampaignSection').hidden = state.filters.platform !== 'naver';
     renderMode();
     const ctx = buildContext();
+    renderCrossSummary(ctx);
     if (kakaoSelected) { renderKakao(ctx); return; }
     if (googleSelected) {
       if (!ctx.range) { state.google.request += 1; state.google.key = ''; state.google.loading = false; state.google.result = { message: '기간을 확인해 주세요.' }; renderGoogle(); return; }
       if (state.google.key === `${ctx.range.from}:${ctx.range.to}`) renderGoogle();
       loadGoogle(ctx.range); return;
     }
-    renderKpi(ctx); renderAb(); loadNaverDetail(); renderNaverDetail(); renderDaangnDetail(); renderTrend(ctx); renderRegionTable(ctx); renderInsights(ctx);
+    renderKpi(ctx); renderAb(); renderNaverCampaigns(ctx); loadNaverDetail(); renderNaverDetail(); renderDaangnDetail(); renderTrend(ctx); renderRegionTable(ctx); renderInsights(ctx);
     if (state.syncApiButton) state.syncApiButton();
   }
 
   function start() {
     if (state.started || currentProfile?.role !== 'admin' || !$('#adEfficiency')) return;
     state.started = true;
+    state.abCustom = loadCustomAb();
     state.abStart = savedAbStart();
     renderFilters(); initLogForm();
     // 네이버 연결 확인은 광고 효율 메뉴를 처음 열 때만 한다(다른 화면에서 서버 함수를 부르지 않는다).
@@ -803,6 +1156,7 @@
     $('#adNav').addEventListener('click', () => { if (!state.naver.checked) { state.naver.checked = true; renderApiStatus(); } else loadNaverDetail(true); });
     $('#adAbStart').addEventListener('change', () => saveAbStart($('#adAbStart').value));
     $('#adAbAuto').addEventListener('click', () => saveAbStart(''));
+    $('#adAbConfigToggle')?.addEventListener('click', () => { state.abConfigOpen = !state.abConfigOpen; renderAb(); });
     $('#adKeywordMore').addEventListener('click', () => { state.daangn.all = !state.daangn.all; renderDaangnDetail(); });
     $('#adGoogleRetry').addEventListener('click', () => { state.google.key = ''; renderAll(); });
     ['#adFrom', '#adTo'].forEach((selector) => $(selector).addEventListener('input', () => { state.filters.from = $('#adFrom').value; state.filters.to = $('#adTo').value; renderAll(); }));

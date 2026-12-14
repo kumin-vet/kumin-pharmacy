@@ -719,8 +719,8 @@ html[data-theme="dark"] .ad-badge.is-good,html[data-theme="dark"] .ad-delta.is-u
 @media(max-width:560px){.ad-kpi{grid-template-columns:1fr}.ad-form-grid{grid-template-columns:1fr}.ad-kpi-value{font-size:24px}.ad-filters select{width:100%}.ad-form .login-button{width:100%}}
 
 .ad-note{margin:8px 2px 0;color:var(--muted);font-size:13px;line-height:1.6}
-.view.show-google-only > :not(.ad-top, #adGoogleDetail, #adGoogleBreakdown) { display: none !important; }
-.view.show-kakao-only > :not(.ad-top, #adKakaoDetail, #adKakaoBreakdown) { display: none !important; }
+.view.show-google-only > :not(.ad-top, #adCrossSummary, #adGoogleDetail, #adGoogleBreakdown) { display: none !important; }
+.view.show-kakao-only > :not(.ad-top, #adCrossSummary, #adKakaoDetail, #adKakaoBreakdown) { display: none !important; }
 .view.show-kakao-only .ad-mode { display: none; }
 .ad-kbars{display:grid;gap:10px;margin:8px 0;padding:0;list-style:none}
 .ad-kbar{display:grid;grid-template-columns:minmax(88px,28%) 1fr auto;align-items:center;gap:10px;min-width:0}
@@ -1100,4 +1100,118 @@ html[data-theme="dark"] .suggestion-go-purchase{background:#3a1f22;border-color:
   .pet-timeline-table-wrap th:nth-child(3),.pet-timeline-table-wrap td:nth-child(3){width:calc(50% - 52px);padding:10px 6px;font-size:14px}
   .pet-purchase-section table{min-width:0}
   .pet-purchase-section th,.pet-purchase-section td{padding:10px 6px;font-size:13px}
+}
+
+
+/* 광고 효율: 4개 매체 통합 브랜드 시스템 · 통일 A/B 카드 · 24시간 그래프 · 크로스-플랫폼 요약 */
+#adEfficiency[data-platform="naver"]{--brand:#03c75a;--brand-ink:#0b6e37;--brand-soft:#e8f8ef;--brand-on:#0b2e19}
+#adEfficiency[data-platform="daangn"]{--brand:#ff6f0f;--brand-ink:#b34700;--brand-soft:#fff2e8;--brand-on:#ffffff}
+#adEfficiency[data-platform="google"]{--brand:#1a73e8;--brand-ink:#1558b0;--brand-soft:#e8f0fe;--brand-on:#ffffff}
+#adEfficiency[data-platform="kakao"]{--brand:#e0bc00;--brand-ink:#6b5700;--brand-soft:#fffbe0;--brand-on:#111111}
+html[data-theme="dark"] #adEfficiency[data-platform="naver"]{--brand-ink:#7ee7a8;--brand-soft:#123322}
+html[data-theme="dark"] #adEfficiency[data-platform="daangn"]{--brand-ink:#ffb074;--brand-soft:#382010}
+html[data-theme="dark"] #adEfficiency[data-platform="google"]{--brand-ink:#8ab4f8;--brand-soft:#172a4a}
+html[data-theme="dark"] #adEfficiency[data-platform="kakao"]{--brand:#f2cf1d;--brand-ink:#ffe873;--brand-soft:#383210}
+
+#adLocalTotals,#adNaverCampaignSection,#adNaverDetail,#adAbSection,#adDaangnDetail,#adGoogleDetail,#adKakaoDetail{border-top:5px solid var(--brand,var(--line))}
+#adEfficiency #adFilterPlatform .msg-choice[data-value="google"][aria-pressed="true"]::before,
+#adEfficiency #adFilterPlatform .msg-choice[data-value="daangn"][aria-pressed="true"]::before{background:#fff}
+
+/* 전체 매체 한눈에 · 잘 통하는 검색어 접이식 바 */
+.ad-cross-summary{border-left:5px solid var(--blue);padding:14px 18px}
+.ad-cross-summary>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;min-height:44px;cursor:pointer;list-style:none}
+.ad-cross-summary>summary::-webkit-details-marker{display:none}
+.ad-cross-title{font-size:16px;font-weight:800;color:var(--ink)}
+.ad-cross-title::before{content:"▸ ";color:var(--blue)}
+.ad-cross-summary[open] .ad-cross-title::before{content:"▾ "}
+.ad-cross-meta{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;font-size:14.5px;font-weight:700;color:var(--muted)}
+.ad-cross-stat{color:var(--ink)}
+.ad-cross-body{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.ad-cross-platforms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.ad-cross-pcard{display:grid;gap:4px;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--paper);text-align:left;cursor:pointer;font:inherit;color:var(--ink);transition:border-color .15s}
+.ad-cross-pcard:hover{border-color:var(--blue);background:var(--white)}
+.ad-cross-pcard.is-current{border-color:var(--brand,var(--blue));background:var(--brand-soft,var(--blue-soft))}
+.ad-cross-pname{font-size:14px;font-weight:800;display:inline-flex;align-items:center;gap:6px}
+.ad-cross-pname::before{content:"";width:9px;height:9px;border-radius:50%;display:inline-block}
+.ad-cross-pcard.is-naver .ad-cross-pname::before{background:#03c75a}
+.ad-cross-pcard.is-daangn .ad-cross-pname::before{background:#ff6f0f}
+.ad-cross-pcard.is-google .ad-cross-pname::before{background:#1a73e8}
+.ad-cross-pcard.is-kakao .ad-cross-pname::before{background:#e0bc00}
+.ad-cross-pcard strong{font-size:19px;font-weight:900;font-variant-numeric:tabular-nums}
+.ad-cross-pclick{font-size:14px;font-weight:700;color:var(--ink)}
+.ad-cross-pcard small{font-size:12.5px;color:var(--muted)}
+.ad-cross-kw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:8px}
+.ad-cross-kw-box{padding:14px 16px;border:1px solid var(--line);border-left:5px solid #14734f;border-radius:12px;background:var(--white)}
+.ad-cross-kw-box.is-neg{border-left-color:#c2680a}
+.ad-cross-kw-box h4{margin:0 0 10px;font-size:15.5px;font-weight:800;color:var(--ink)}
+.ad-cross-kw-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.ad-cross-kw-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--paper)}
+.ad-cross-kw-list strong{display:block;font-size:15px;font-weight:800;color:var(--ink)}
+.ad-cross-kw-sub{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.ad-badge.is-warn{background:#fff4e5;color:#9a4a00;border:1px solid #f4c790}
+html[data-theme="dark"] .ad-badge.is-warn{background:#3a2810;color:#ffd099;border-color:#78511e}
+
+/* 4열 균등 KPI + 장년층 가독성 */
+#adEfficiency .ad-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+#adEfficiency .ad-kpi-card{padding:16px 18px}
+#adEfficiency .ad-kpi-label{font-size:14px;font-weight:700}
+#adEfficiency .ad-kpi-value{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums}
+#adEfficiency .ad-kpi-sub{font-size:13.5px}
+#adEfficiency .ad-note{font-size:14.5px;line-height:1.55}
+#adEfficiency .msg-choice,#adEfficiency summary{min-height:44px}
+#adEfficiency .ad-ext-links{margin:12px 0 0;font-size:14.5px;font-weight:700}
+
+/* 통일 A/B 카드 (브랜드 색 연동 · 핵심 2개 숫자 강조 · 회차 전환 · 승패 구분) */
+.ad-ab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ad-ab-rounds{margin:10px 0 12px}
+.ad-ab-config{margin:0 0 14px;padding:14px 16px;border:1.5px solid var(--brand,var(--blue));border-radius:12px;background:var(--brand-soft,var(--blue-soft))}
+.ad-ab-picker{display:grid;gap:12px}
+.ad-ab-picker-title{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.ad-ab-picker-group{display:grid;gap:6px}
+.ad-ab-card{border-width:1.5px;border-radius:14px;padding:16px 18px}
+.ad-ab-card.is-done{border-color:var(--brand,#14734f)}
+.ad-ab-card.is-winner{border:2px solid #14734f;background:var(--white)}
+.ad-ab-card.is-loser{opacity:.72;border-style:dashed}
+.ad-ab-label{background:var(--brand,#ff6f0f);color:var(--brand-on,#fff);font-weight:800;font-size:13px;padding:4px 10px}
+.ad-ab-label.is-keep{background:var(--brand-soft);color:var(--brand-ink);border:1.5px solid var(--brand)}
+.ad-ab-label.is-win{background:#14734f;color:#fff}
+.ad-ab-label.is-off{background:var(--paper);color:var(--muted);border:1px solid var(--line)}
+.ad-ab-hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;padding:12px;border-radius:10px;background:var(--paper)}
+.ad-ab-hero-item span{display:block;font-size:13px;font-weight:700;color:var(--muted)}
+.ad-ab-hero-item strong{display:block;margin-top:2px;font-size:24px;font-weight:900;color:var(--ink);font-variant-numeric:tabular-nums}
+.ad-ab-bar span{background:var(--brand,#ff6f0f)}
+
+/* 핵심 발견 박스 슬림화 (3중 박스 완화) */
+.ad-gins{border:1px solid var(--line);border-left:5px solid var(--brand,var(--blue));background:var(--paper);padding:14px 16px;border-radius:12px}
+.ad-gins-more{margin-top:10px}
+.ad-gins-more summary{font-size:14.5px;font-weight:700;color:var(--blue);cursor:pointer}
+.ad-gins-more .ad-gins-list{margin-top:10px}
+
+/* 네이버 0~23시 시간대 그래프 전체 표시 (잘림 해결) */
+#adNaverHours .ad-bar-line{padding-top:12px}
+#adNaverHours .ad-bar-line,#adNaverHours .ad-bar-axis{gap:3px}
+#adNaverHours .ad-bar-col{flex:1 0 32px}
+#adNaverHours .ad-bar-value,#adNaverHours .ad-bar-label{font-size:11.5px}
+
+/* 카카오 막대 가독성(연노랑 대비 보강) */
+.ad-kbar-fill{background:#e0bc00}
+html[data-theme="dark"] .ad-kbar-fill{background:#f2cf1d}
+
+/* 반응형 (태블릿·모바일) */
+@media(max-width:960px){
+  .ad-cross-platforms{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #adEfficiency .ad-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:640px){
+  .ad-cross-kw-grid{grid-template-columns:1fr}
+  .ad-cross-meta{margin-left:0}
+}
+@media(max-width:560px){
+  #adEfficiency .ad-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #adEfficiency .ad-kpi-card{padding:12px}
+  #adEfficiency .ad-kpi-value{font-size:20px}
+  #adEfficiency .ad-kpi-card:last-child:nth-child(odd){grid-column:1/-1}
+  .ad-ab-hero-item strong{font-size:20px}
+  .ad-gins{padding:10px}
+  .ad-gin{padding:12px}
 }
