@@ -82,7 +82,7 @@ async function waitServer() {
       assert.equal(await page.locator('#adEfficiency').getAttribute('data-platform'), 'daangn');
       const r2Text = await page.locator('#adAb').innerText();
       assert.match(r2Text, /동물약국, 건강 부담 덜어드려요/);
-      assert.match(r2Text, /강아지 피부 가려움, 약·주사 상담/);
+      assert.match(r2Text, /강아지가 자꾸 긁어서 걱정되시나요\?/);
       assert.equal(await page.locator('#adLogSection').evaluate((el) => el.open), false, '변경 기록은 기본 접힘이어야 함');
       await page.locator('#adLogSection > summary').click();
       const logListText = await page.locator('#adLogList').innerText();

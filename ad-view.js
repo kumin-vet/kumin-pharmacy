@@ -16,10 +16,10 @@
   // 당근 A/B 테스트 회차 기록. 기본은 현재 진행 중인 2차이며, 화면에서 '비교 광고 바꾸기'로 바로 바꿀 수 있다.
   const DAANGN_AB_ROUNDS = [
     {
-      key: 'r2', round: 2, status: 'active', label: '2차 진행 중', target: 300, defaultStart: '2026-12-14',
+      key: 'r2', round: 2, status: 'active', label: '2차 진행 중', target: 300, defaultStart: '2026-12-15',
       ads: [
         { id: '1796124748222141000', label: 'A', role: 'A · 유지안 (1차 승자)', title: '동물약국, 건강 부담 덜어드려요', keep: true },
-        { id: '1797147933715515000', label: 'B', role: 'B · 새 도전안 (2차)', title: '강아지 피부 가려움, 약·주사 상담' }
+        { id: '1797147933715515000', label: 'B', role: 'B · 새 도전안 (2차)', title: '강아지가 자꾸 긁어서 걱정되시나요?' }
       ]
     },
     {
@@ -466,7 +466,7 @@
 
     const activeTest = activeDaangnTest();
     const roundOptions = [
-      { value: 'r2', label: `● ${state.abCustom ? `${state.abCustom.round || 2}차 진행 중` : '2차 진행 중 · 12/14~'}` },
+      { value: 'r2', label: `● ${state.abCustom ? `${state.abCustom.round || 2}차 진행 중` : '2차 진행 중 · 12/15~'}` },
       { value: 'r1', label: '✓ 1차 완료 · 12/3~12/13' }
     ];
     makeChips($('#adAbRounds'), roundOptions, (v) => state.abRound === v, (v) => { state.abRound = v; state.abConfigOpen = false; renderAb(); });
