@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pharmacy management</title>
-    <link rel="stylesheet" href="styles.css?v=20261214live" />
+    <link rel="stylesheet" href="styles.css?v=20261216ab" />
     <link rel="stylesheet" href="structure-map.css?v=20261114f" />
   </head>
   <body>
@@ -352,6 +352,16 @@
 
         <section class="view" id="adEfficiency" data-platform="naver">
           <section class="panel ad-top">
+            <div class="ad-balance" id="adBalance">
+              <div class="ad-balance-data" role="status" aria-live="polite" aria-atomic="true">
+                <span id="adBalanceLabel"></span>
+                <strong id="adBalanceMoney"></strong>
+                <span id="adBalanceAlert" hidden>충전요청</span>
+                <small id="adBalanceTime"></small>
+              </div>
+              <button type="button" id="adBalanceRefresh">잔액 조회</button>
+              <input type="file" id="adBalanceFile" accept=".json" hidden />
+            </div>
             <div class="ad-mode" id="adMode" role="status"></div>
             <div class="ad-filters">
               <div class="ad-filter"><span class="msg-label">기간</span><div class="msg-choices" id="adFilterPeriod" role="group" aria-label="기간"></div>
@@ -368,6 +378,7 @@
             <div class="ad-cross-body" id="adCrossBody"></div>
           </details>
 
+          <section class="panel ad-block" id="adCopyResults" hidden></section>
           <section class="panel ad-block" id="adLocalTotals"><div class="ad-kpi" id="adKpi"></div></section>
 
           <section class="panel ad-block" id="adInsightsSection" hidden><h3>주의 필요</h3><ul class="ad-insights" id="adInsights"></ul></section>
@@ -393,6 +404,8 @@
 
           <section class="panel ad-block" id="adKakaoDetail" hidden aria-labelledby="adKakaoTitle">
             <h3 id="adKakaoTitle">카카오 광고 자세히 보기</h3>
+            <section id="adKakaoAB" aria-label="카카오 A/B 테스트"></section>
+            <h4>기존 광고 실적 · A안 광고 번호 기준</h4>
             <p class="ad-note" id="adKakaoStatus" role="status"></p>
             <div class="ad-kpi" id="adKakaoKpi"></div>
           </section>
@@ -438,7 +451,7 @@
 
           <section class="panel ad-block" id="adNaverCampaignSection" hidden>
             <h3>네이버 광고 방식 비교</h3>
-            <p class="ad-note">기존 플레이스 광고와 새로 만든 파워링크(키워드·문구 A/B) 성과를 나란히 비교해요.</p>
+            <p class="ad-note">플레이스와 파워링크의 캠페인 전체 실적이에요.</p>
             <p class="ad-ab-period ad-gab-status" id="adNaverCampaignStatus" role="status"></p>
             <div class="ad-ab" id="adNaverCampaignCards"></div>
           </section>
@@ -704,8 +717,10 @@
     <script src="pet-registration-core.js?v=20261206a"></script>
     <script src="app.js?v=20261213ui"></script>
     <script src="ad-google-view.js?v=20261214live"></script>
-    <script src="ad-kakao-core.js?v=20261211kakao"></script>
-    <script src="ad-kakao-view.js?v=20261211kakao"></script>
-    <script src="ad-view.js?v=20261214ab2"></script>
+    <script src="ad-kakao-core.js?v=20261214kab2"></script>
+    <script src="ad-kakao-view.js?v=20261216ab"></script>
+    <script src="ad-balances.js?v=20261216balance"></script>
+    <script src="ad-comparison.js?v=20261216ab"></script>
+    <script src="ad-view.js?v=20261216ab"></script>
   </body>
 </html>

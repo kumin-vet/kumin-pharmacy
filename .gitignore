@@ -36,3 +36,8 @@ data/raw/
 *.csv
 __pycache__/
 *.pyc
+
+.handoff/
+relay.log
+
+/kakao-ab.local.json
