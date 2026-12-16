@@ -41,3 +41,4 @@ __pycache__/
 relay.log
 
 /kakao-ab.local.json
+/_site/
