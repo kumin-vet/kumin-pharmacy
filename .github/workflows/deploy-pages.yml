@@ -29,11 +29,7 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Prepare static site
-        run: |
-          mkdir -p _site
-          cp index.html app.js pet-registration-core.js messaging-core.js qr-code.js ad-core.js ad-api.js ad-google-view.js ad-kakao-core.js ad-kakao-view.js ad-balances.js ad-comparison.js ad-view.js styles.css structure-map.css config.js _site/
-          cp -R data _site/
-          touch _site/.nojekyll
+        run: node tools/build-pages.cjs
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
