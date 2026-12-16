@@ -4,7 +4,7 @@
  * 네이버에서는 읽기만 하고 DB에는 쓰지 않는다. 저장은 화면에서 로그인한 관리자 권한으로 한다.
  * 키는 .env.local(NAVER_ADS_API_KEY, NAVER_ADS_SECRET_KEY, NAVER_ADS_CUSTOMER_ID)에서만 읽고 출력하지 않는다.
  *
- * 실행: node tools/local-erp-server.js [포트, 기본 4190]   →  http://127.0.0.1:4190
+ * 실행: node tools/local-erp-server.js [포트, 기본 4207]   →  http://127.0.0.1:4207
  */
 'use strict';
 const fs = require('fs');
@@ -72,10 +72,38 @@ function loadCred() {
 }
 
 function serve(port) {
+  const wallet = require('./ad-balances.cjs');
+  const context = {window:{}};
+  require('node:vm').runInNewContext(fs.readFileSync(path.join(ROOT,'config.js'),'utf8'),context);
   const send = (res, status, type, body) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(body); };
   const sendJson = (res, status, body) => send(res, status, TYPES['.json'], JSON.stringify(body));
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (!allowedRequest(req.headers, port)) return sendJson(res, 403, { error: 'forbidden' });
+    if (req.method === 'GET' && req.url === '/kakao-ab.local.json') {
+      try {
+        if (!await wallet.admin(req.headers.authorization,context.window.APP_CONFIG)) return sendJson(res,403,{});
+        return sendJson(res,200,JSON.parse(fs.readFileSync(path.join(ROOT,'kakao-ab.local.json'),'utf8')));
+      } catch { return sendJson(res,404,{}); }
+    }
+    if (req.url === '/functions/v1/ad-balances' || req.url === '/functions/v1/ad-comparison') {
+      if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return sendJson(res,405,{});
+      let text = '';
+      req.on('data', chunk => { text += chunk; if (text.length > 256) req.destroy(); });
+      req.on('end', async () => {
+        try {
+          if (!await wallet.admin(req.headers.authorization,context.window.APP_CONFIG)) return sendJson(res,403,{});
+          if (req.url === '/functions/v1/ad-comparison') {
+            const report = await require('./ad-comparison.cjs').compare(JSON.parse(text),loadCred());
+            return sendJson(res,200,report);
+          }
+          const {refresh}=JSON.parse(text);
+          if (refresh === null) return sendJson(res,200,{balances:wallet.cached()});
+          if (!wallet.channels.includes(refresh)) return sendJson(res,400,{});
+          sendJson(res,200,await wallet.collect(refresh,loadCred()));
+        } catch { sendJson(res,503,{}); }
+      });
+      return;
+    }
     if (req.url.split('?')[0] === '/functions/v1/ad-sync-naver') {
       if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return sendJson(res, 405, { error: 'method' });
       let text = '';
@@ -99,5 +127,5 @@ function serve(port) {
   return server;
 }
 
-module.exports = { staticPath, allowedRequest, configScript, naverSync };
-if (require.main === module) serve(Number(process.argv[2]) || 4190);
+module.exports = { loadCred, staticPath, allowedRequest, configScript, naverSync };
+if (require.main === module) serve(Number(process.argv[2]) || 4207);

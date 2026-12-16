@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 
-const PORT = 4205;
+const PORT = 4206;
 const base = `http://127.0.0.1:${PORT}`;
 async function waitServer() {
   for (let i = 0; i < 50; i++) {
@@ -23,6 +23,7 @@ async function main() {
     for (const width of [1440, 768, 390]) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       const errors = []; page.on('pageerror', (error) => errors.push(error.message));
+      await page.route('**/kakao-ab.local.json', route => route.fulfill({json:{test:'46821-47464',pairs:{}}}));
       await page.goto(base);
       await page.evaluate(() => {
         window.__kakao = { mode: 'empty' };
@@ -61,7 +62,33 @@ async function main() {
       assert.match(await page.locator('#adKakaoBody').innerText(), /숫자가 쌓이면 여기에 알려 드릴게요/);
       assert.match(await page.locator('#adKakaoBody').innerText(), /아직 반응이 없어요/);
       await noOverflow('빈 상태');
+      await page.locator('#adKakaoAB').getByText(/이 PC의 수집 결과/).waitFor({timeout:3000});
+      await page.evaluate(() => document.documentElement.dataset.theme='dark');
+      await page.locator('#adKakaoAB').screenshot({path:require('path').join(require('os').tmpdir(),'kakao-dark-'+width+'.png')});
+      await page.evaluate(() => document.documentElement.dataset.theme='light');
 
+      const ab = page.locator('#adKakaoAB');
+      assert.match(await ab.innerText(), /매장 기본 자동 문구[\s\S]*강아지가 자꾸 긁나요/);
+      assert.equal(await ab.locator('dd').first().innerText(), '—');
+      await page.evaluate(() => { window.__realDateNow = Date.now; Date.now = () => Date.parse('2026-12-19T10:00:00+09:00'); });
+      const upload = pairs => ab.locator('input[type=file]').setInputFiles({
+        name: 'kakao-ab.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({test:'46821-47464', pairs}))
+      });
+      const a = { i: 1000, c: 10, r: 0 }, b = { i: 2000, c: 0 };
+      await page.route('**/kakao-ab.local.json', route => route.fulfill({json:{test:'46821-47464',pairs:{15:{A:a,B:b},16:{A:a,B:b},17:{A:a},18:{A:b,B:a},19:{A:a,B:b}}}}));
+      await ab.getByText('저장된 실적 새로고침').click();
+      await ab.getByText(/공통 집계 2\/13일/).waitFor();
+      assert.match(await ab.innerText(), /12\/15 제외/);
+      assert.deepEqual(await ab.locator('.ad-ab-hero strong,dd').allTextContents(), ['0.33%','—','3,000','10','0.33%','—','3,000','10']);
+      await upload({16:{A:a,B:b}});
+      await ab.getByText(/공통 집계 1\/13일/).waitFor();
+      assert.deepEqual(await ab.locator('.ad-ab-hero strong,dd').allTextContents(), ['1.00%','0','1,000','10','0.00%','—','2,000','0']);
+      await noOverflow('A/B 실적');
+      await upload({16:{A:a,B:{i:-5,c:1}}});
+      await ab.getByText(/파일을 확인/).waitFor();
+      assert.equal(await ab.locator('dd').first().innerText(), '1,000');
+      await page.evaluate(() => { Date.now = window.__realDateNow; });
       // 실적이 있는 상태
       await page.evaluate(() => { window.__kakao.mode = 'rich'; });
       await reload();

@@ -6,10 +6,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // 2026-12-11 카카오 쉬운광고 화면에서 확인한 설정(화면의 "광고 설정 보기"에 그대로 보여 준다)
+  // 2026-12-14 카카오 쉬운광고 화면에서 확인한 설정(화면의 "광고 설정 보기"에 그대로 보여 준다)
   const KAKAO_SETTINGS = {
-    checkedOn: '2026-12-11', startDate: '2026-12-11', endDate: '종료일 없음', dailyBudget: 1000, costPerImpression: 0.5,
-    audience: '모든 성별, 모든 연령대', places: '카카오톡(더보기 탭 하단), 카카오맵 검색 결과', areas: '천호제1동, 명일제1동, 천호제3동 외 3곳(총 6개 동)', creatives: 4
+    checkedOn: '2026-12-14', startDate: '2026-12-11', endDate: '12/28까지', dailyBudget: 1000, costPerImpression: 0.5,
+    audience: '모든 성별, 모든 연령대', places: '카카오톡(더보기 탭 하단), 카카오맵 검색 결과', areas: '천호제1동, 명일제1동, 천호제3동 외 3곳(총 6개 동)', creatives: 2
   };
   const MIN_IMPRESSIONS = 500;   // 이보다 적으면 "참고만" 안내
   const MIN_DAYS = 3;
@@ -140,5 +140,42 @@
     return { status: 'ok', caution, items: items.slice(0, INSIGHT_MAX), lowSample: Boolean(caution) };
   }
 
-  return { KAKAO_SETTINGS, MIN_IMPRESSIONS, MIN_DAYS, LOW_CLICKS, kakaoView, kakaoInsights };
+  // 광고별 합계는 두 쪽 모두 정상 승인·마감된 날만 사용한다. 12/15은 A안 일부 소재 보류로 기본 제외한다. 매장 쿠폰 비용은 배분하지 않는다.
+  const DEFAULT_KAKAO_EXCLUDE = ['15'];
+  function compareAB(report, today) {
+    if (report.test !== '46821-47464' || !report.pairs || typeof report.pairs !== 'object' || Array.isArray(report.pairs)) throw Error('report');
+    const valid = n => Number.isSafeInteger(n) && n >= 0;
+    const excludeSet = new Set(Array.isArray(report.excludeDays) ? report.excludeDays.map(String) : DEFAULT_KAKAO_EXCLUDE);
+    const totalDays = 14 - [...excludeSet].filter((d) => /^(1[5-9]|2[0-8])$/.test(d)).length;
+    const days = [];
+    const excluded = [];
+    for (const [day, row] of Object.entries(report.pairs)) {
+      if (!/^(1[5-9]|2[0-8])$/.test(day) || !row || (!row.A && !row.B)) throw Error('day');
+      for (const v of [row.A, row.B]) {
+        if (v !== undefined && (!v || !valid(v.i) || !valid(v.c) || (v.r != null && !valid(v.r)))) throw Error('counts');
+      }
+      if (row.A && row.B && '2026-12-' + day < today) {
+        if (excludeSet.has(day)) excluded.push(day);
+        else days.push(day);
+      }
+    }
+    days.sort();
+    excluded.sort();
+    const totals = {};
+    for (const key of ['A', 'B']) {
+      const sum = field => days.length && days.every(d => valid(report.pairs[d][key][field]))
+        ? days.reduce((n, d) => n + report.pairs[d][key][field], 0) : null;
+      const i = sum('i'), c = sum('c');
+      totals[key] = { i, c, r: sum('r'), ctr: i ? c / i : null };
+    }
+    let imbalance = null;
+    if (days.length && totals.A.i != null && totals.B.i != null) {
+      const hi = Math.max(totals.A.i, totals.B.i), lo = Math.min(totals.A.i, totals.B.i);
+      if (hi > 0 && lo === 0) imbalance = 'waiting';
+      else if (lo > 0 && hi / lo >= 3 && hi - lo >= 20) imbalance = 'skewed';
+    }
+    return { days, excluded, totalDays, totals, imbalance };
+  }
+
+  return { compareAB, KAKAO_SETTINGS, MIN_IMPRESSIONS, MIN_DAYS, LOW_CLICKS, kakaoView, kakaoInsights };
 });

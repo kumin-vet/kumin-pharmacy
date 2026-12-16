@@ -565,6 +565,81 @@ html[data-theme="dark"] .msg-group-title{color:var(--ink)}html[data-theme="dark"
 @media(max-width:560px){.msg-inline{flex-direction:column}.msg-inline .msg-choice{width:100%}#msgDateStep>input{width:100%}.msg-group-title{font-size:18px}}
 /* ---- 광고 효율 화면 ---- */
 #adEfficiency .panel{margin-bottom:18px}
+.ad-top{container-type:inline-size}
+.ad-balance{
+  --alert:#b4232c;
+  display:flex;align-items:center;justify-content:flex-end;gap:20px;
+  margin:0 0 16px;font-family:inherit;letter-spacing:-.025em;line-height:1.3
+}
+html[data-theme="dark"] .ad-balance{--alert:#ff8888}
+.ad-balance-data{
+  display:grid;grid-template-columns:minmax(0,auto) auto auto;
+  align-items:center;column-gap:0;row-gap:3px;min-height:44px;min-width:0
+}
+#adBalanceLabel,#adBalanceTime{grid-column:1;white-space:normal;overflow-wrap:anywhere}
+#adBalanceLabel{grid-row:1;font-size:15px;font-weight:600}
+#adBalanceTime{grid-row:2;color:var(--muted);font-size:14px;letter-spacing:0;font-weight:400;font-variant-numeric:tabular-nums}
+html:not([data-theme="dark"]) #adBalanceTime{color:#59687d}
+#adBalanceMoney,#adBalanceAlert{grid-row:1/3;display:inline-flex;align-items:center;height:44px;white-space:nowrap}
+#adBalanceMoney{
+  grid-column:2;margin-left:20px;gap:20px;font-size:23px;font-weight:700;
+  font-variant-numeric:tabular-nums;letter-spacing:-.035em;color:var(--ink)
+}
+#adBalanceMoney::before{content:"";width:1px;height:26px;background:var(--line)}
+#adBalanceAlert{grid-column:3;margin-left:14px;gap:7px;color:var(--alert);font-weight:600;font-size:15px}
+#adBalanceAlert::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+#adBalanceAlert[hidden],#adBalanceFile[hidden]{display:none}
+#adBalanceRefresh{
+  display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;
+  height:44px;min-height:44px;padding:0 15px;border-radius:10px;
+  border:1px solid var(--line);background:transparent;color:var(--ink);
+  white-space:nowrap;font:inherit;font-size:15px;font-weight:600;letter-spacing:inherit;cursor:pointer
+}
+#adBalanceRefresh::before{
+  content:"";width:16px;height:16px;background:currentColor;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 12a9 9 0 1 1-2.64-6.36L21 8M21 3v5h-5'/%3E%3C/svg%3E") center/contain no-repeat
+}
+#adBalanceRefresh:hover{background:var(--paper);border-color:var(--muted)}
+#adBalanceRefresh:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#adBalanceRefresh:disabled{opacity:.6;cursor:wait}
+@container (max-width:560px){
+  .ad-balance{gap:10px;justify-content:space-between;flex-wrap:wrap}
+  .ad-balance-data{grid-template-columns:auto auto;row-gap:3px}
+  #adBalanceLabel{grid-column:1/3}
+  #adBalanceMoney{grid-column:1;grid-row:2;margin:0;font-size:20px;height:auto}
+  #adBalanceMoney::before{display:none}
+  #adBalanceAlert{grid-column:2;grid-row:2;height:auto;font-size:14px;margin-left:10px;gap:5px}
+  #adBalanceTime{grid-column:1/3;grid-row:3}
+  #adBalanceRefresh{padding:0 12px;margin-left:auto}
+}
+@container (max-width:355px){
+  #adBalanceRefresh::before{display:none}
+  #adBalanceRefresh{padding:0 10px;font-size:14px}
+}
+@container (max-width:280px){
+  .ad-balance{gap:6px}
+  #adBalanceLabel{grid-column:1}
+  #adBalanceAlert{grid-row:1;margin-left:6px}
+  #adBalanceMoney{grid-column:1/3}
+  #adBalanceRefresh{padding:0 8px}
+}
+.ad-copy-body h4{margin:18px 0 6px;font-size:16px;color:var(--brand-ink)}
+.ad-copy-row{display:grid;grid-template-columns:minmax(240px,2.8fr) repeat(4,minmax(84px,1fr));align-items:center;gap:12px;border-top:1px solid var(--line);padding:14px 0}
+.ad-copy-name{min-width:0;overflow-wrap:anywhere}
+.ad-copy-name .ad-note{margin-left:10px}
+.ad-copy-name strong{display:block;margin-top:6px;font-size:15px;line-height:1.55}
+.ad-copy-metric{text-align:right;font-variant-numeric:tabular-nums}
+.ad-copy-metric span{color:var(--muted);font-size:14px}
+.ad-copy-metric strong{display:block;font-size:19px;overflow-wrap:anywhere}
+.ad-copy-metric:nth-child(2) strong{color:var(--brand-ink)}
+#adCopyResults{container-type:inline-size}
+#adCopyResults[hidden]{display:none}
+@container (max-width:690px){
+  .ad-copy-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .ad-copy-name{grid-column:1/-1}
+  .ad-copy-metric strong{font-size:16px}
+}
+@container (max-width:345px){.ad-copy-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ad-top .empty-message{font-size:15px;line-height:1.6}
 .ad-mode{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--paper)}
 .ad-mode-text{margin:0;flex:1 1 280px;font-size:15px;font-weight:700;line-height:1.5}
@@ -719,7 +794,7 @@ html[data-theme="dark"] .ad-badge.is-good,html[data-theme="dark"] .ad-delta.is-u
 @media(max-width:560px){.ad-kpi{grid-template-columns:1fr}.ad-form-grid{grid-template-columns:1fr}.ad-kpi-value{font-size:24px}.ad-filters select{width:100%}.ad-form .login-button{width:100%}}
 
 .ad-note{margin:8px 2px 0;color:var(--muted);font-size:13px;line-height:1.6}
-.view.show-google-only > :not(.ad-top, #adCrossSummary, #adGoogleDetail, #adGoogleBreakdown) { display: none !important; }
+.view.show-google-only > :not(.ad-top, #adCrossSummary, #adCopyResults, #adGoogleDetail, #adGoogleBreakdown) { display: none !important; }
 .view.show-kakao-only > :not(.ad-top, #adCrossSummary, #adKakaoDetail, #adKakaoBreakdown) { display: none !important; }
 .view.show-kakao-only .ad-mode { display: none; }
 .ad-kbars{display:grid;gap:10px;margin:8px 0;padding:0;list-style:none}
@@ -1216,3 +1291,11 @@ html[data-theme="dark"] .ad-kbar-fill{background:#f2cf1d}
   .ad-gins{padding:10px}
   .ad-gin{padding:12px}
 }
+
+#adKakaoAB {margin:16px 0 22px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+#adKakaoAB h4{margin:0;font-size:19px}
+#adKakaoAB .ad-ab-card{background:color-mix(in srgb,var(--brand) 6%,var(--white));border-color:var(--brand)}
+#adKakaoAB .ad-ab-hero{margin:0;background:var(--paper)}
+#adKakaoAB .ad-ab-numbers dd{white-space:normal}
+#adKakaoAB .ad-ab-head{align-items:center}
+#adKakaoAB .ad-note{margin:10px 0}

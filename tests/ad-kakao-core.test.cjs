@@ -131,4 +131,18 @@ check('인사이트: 노출 0이면 광고가 안 나갔다고 알린다', () =>
   assert.equal(ins.items[0].id, 'nodata');
 });
 
+check('compareAB: 12/15 불공정 날을 기본 제외하고 12/16~28 공통 마감일과 노출 쏠림을 계산한다', () => {
+  const a = { i: 1000, c: 10, r: 1 }, b = { i: 2000, c: 4, r: 0 };
+  const res = K.compareAB({ test: '46821-47464', pairs: { 15: { A: a, B: b }, 16: { A: a, B: b }, 17: { A: a }, 18: { A: a, B: b } } }, '2026-12-18');
+  assert.deepEqual(res.excluded, ['15']);
+  assert.deepEqual(res.days, ['16']);
+  assert.equal(res.totalDays, 13);
+  assert.deepEqual([res.totals.A.i, res.totals.A.c, res.totals.B.i, res.totals.B.c], [1000, 10, 2000, 4]);
+  assert.equal(res.imbalance, null);
+  const skewed = K.compareAB({ test: '46821-47464', pairs: { 16: { A: { i: 400, c: 2 }, B: { i: 100, c: 1 } } } }, '2026-12-17');
+  assert.equal(skewed.imbalance, 'skewed');
+  const waiting = K.compareAB({ test: '46821-47464', pairs: { 16: { A: { i: 50, c: 1 }, B: { i: 0, c: 0 } } } }, '2026-12-17');
+  assert.equal(waiting.imbalance, 'waiting');
+});
+
 console.log(`ad-kakao-core: ${count}개 통과`);

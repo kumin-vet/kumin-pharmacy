@@ -10,13 +10,14 @@
     real: { ads: [], sales: [], experiments: [], daangn: [], changes: [], kakao: { daily: [], place: [], area: [], age: [], reaction: [], failed: false } },
     filters: { period: '30d', from: '', to: '', platform: 'naver' },
     regionSort: 'clicks', regionTrend: 'impressions', abStart: '', abRound: 'r2', abCustom: null, abConfigOpen: false,
-    daangn: { sort: 'impressions', all: false }, naver: { connected: false, key: '', loading: false, result: null, request: 0 }, google: { key: '', request: 0, loading: false, result: null }, started: false
+    daangn: { sort: 'impressions', all: false }, daangnLive: { loading: false, at: 0, rows: null, error: false, tried: false }, naver: { connected: false, key: '', loading: false, result: null, request: 0 }, google: { key: '', request: 0, loading: false, result: null }, started: false
   };
   const data = () => state.real;
   // 당근 A/B 테스트 회차 기록. 기본은 현재 진행 중인 2차이며, 화면에서 '비교 광고 바꾸기'로 바로 바꿀 수 있다.
   const DAANGN_AB_ROUNDS = [
     {
-      key: 'r2', round: 2, status: 'active', label: '2차 진행 중', target: 300, defaultStart: '2026-12-15',
+      key: 'r2', round: 2, status: 'active', label: '2차 진행 중 · 12/16~', target: 300, defaultStart: '2026-12-16',
+      copyNote: '12/15 16:56 이전 실적은 문구 변경 전이라 합산하지 않아요.',
       ads: [
         { id: '1796124748222141000', label: 'A', role: 'A · 유지안 (1차 승자)', title: '동물약국, 건강 부담 덜어드려요', keep: true },
         { id: '1797147933715515000', label: 'B', role: 'B · 새 도전안 (2차)', title: '강아지가 자꾸 긁어서 걱정되시나요?' }
@@ -380,7 +381,10 @@
     const todayLive = ad.todayStats && (ad.todayStats.impressions || ad.todayStats.clicks || ad.todayStats.spend)
       ? el('p', 'ad-ab-today', `오늘 진행 중: 노출 ${fmtInt(ad.todayStats.impressions)}회 · 클릭 ${fmtInt(ad.todayStats.clicks)}회${ad.todayStats.spend ? ` · ${fmtWon(ad.todayStats.spend)}` : ''}`)
       : null;
-    card.append(head, hero, numbers, bar, el('p', 'ad-ab-progress', progText), ...(todayLive ? [todayLive] : []));
+    const mismatchNote = ad.copyMismatch
+      ? el('p', 'ad-gcaution', `실제 저장된 제목("${ad.copyMismatch}")과 달라요. 당근 관리자에서 제목을 확인해 주세요.`)
+      : null;
+    card.append(head, hero, numbers, bar, el('p', 'ad-ab-progress', progText), ...(todayLive ? [todayLive] : []), ...(mismatchNote ? [mismatchNote] : []));
     return card;
   }
 
@@ -457,6 +461,35 @@
     };
   }
 
+  function isLocalAdmin() {
+    return window.LOCAL_FUNCTIONS_URL === location.origin && ['localhost', '127.0.0.1'].includes(location.hostname) && currentProfile?.role === 'admin';
+  }
+  function loadDaangnToday(force = false) {
+    if (!isLocalAdmin()) return;
+    const live = state.daangnLive;
+    if (live.loading) return;
+    if (!force && live.at && Date.now() - live.at < 120000) return;
+    live.loading = true;
+    live.error = false;
+    live.tried = true;
+    renderAb();
+    fetch('/functions/v1/ad-comparison', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'daangn' }),
+      signal: AbortSignal.timeout(35000)
+    })
+      .then((res) => { if (!res.ok) throw Error(); return res.json(); })
+      .then((payload) => {
+        if (!Array.isArray(payload?.rows) || !payload.rows.length) throw Error();
+        live.rows = payload.rows;
+        live.at = payload.at || Date.now();
+        live.error = false;
+      })
+      .catch(() => { live.error = true; })
+      .finally(() => { live.loading = false; renderAb(); });
+  }
+
   function renderAb() {
     const section = $('#adAbSection');
     if (state.filters.platform !== 'daangn') { section.hidden = true; return; }
@@ -466,7 +499,7 @@
 
     const activeTest = activeDaangnTest();
     const roundOptions = [
-      { value: 'r2', label: `● ${state.abCustom ? `${state.abCustom.round || 2}차 진행 중` : '2차 진행 중 · 12/15~'}` },
+      { value: 'r2', label: `● ${state.abCustom ? `${state.abCustom.round || 2}차 진행 중` : '2차 진행 중 · 12/16~'}` },
       { value: 'r1', label: '✓ 1차 완료 · 12/3~12/13' }
     ];
     makeChips($('#adAbRounds'), roundOptions, (v) => state.abRound === v, (v) => { state.abRound = v; state.abConfigOpen = false; renderAb(); });
@@ -474,6 +507,11 @@
 
     const todayIso = getLocalDate();
     const isArchived = activeTest.status === 'done';
+    const localLiveEnabled = isLocalAdmin() && !isArchived && !state.abCustom;
+    if (localLiveEnabled && !state.daangnLive.tried) {
+      loadDaangnToday(false);
+      return;
+    }
     const chosenStart = isArchived ? '' : (state.abStart || activeTest.defaultStart || '');
     const result = isArchived
       ? compareFixedRange(data().ads, activeTest)
@@ -483,14 +521,25 @@
         });
     const adsWithToday = result.ads.map((ad) => {
       if (isArchived) return ad;
+      const liveRow = localLiveEnabled && Array.isArray(state.daangnLive.rows)
+        ? state.daangnLive.rows.find((r) => r.id === ad.id) : null;
       const todayRows = data().ads.filter((row) => row.platform === 'daangn' && row.creative_or_keyword === ad.id && row.perf_date === todayIso);
-      const todayStats = todayRows.length ? Ad.summarize(todayRows) : null;
-      return { ...ad, todayStats };
+      const todayStats = liveRow
+        ? { impressions: liveRow.impressions, clicks: liveRow.clicks, spend: liveRow.spend, ctr: liveRow.impressions > 0 ? liveRow.clicks / liveRow.impressions : null, liveAt: state.daangnLive.at }
+        : (todayRows.length ? Ad.summarize(todayRows) : null);
+      const startFloor = result.start || todayIso;
+      const recentTitled = data().ads
+        .filter((row) => row.platform === 'daangn' && row.creative_or_keyword === ad.id && row.perf_date >= startFloor && String(row.memo || '').trim())
+        .sort((a, b) => (b.perf_date || '').localeCompare(a.perf_date || ''));
+      const latestMemo = recentTitled[0]?.memo ? String(recentTitled[0].memo).trim() : '';
+      const copyMismatch = latestMemo && latestMemo !== String(ad.title || '').trim() ? latestMemo : '';
+      return { ...ad, todayStats, copyMismatch };
     });
 
     renderLog(activeTest);
     const periodEl = $('#adAbPeriod');
     periodEl.classList.remove('is-waiting', 'is-building', 'is-ready');
+    const copySuffix = !isArchived && activeTest.copyNote && result.start === activeTest.defaultStart ? ` (${activeTest.copyNote})` : '';
     if (isArchived) {
       periodEl.classList.add('is-ready');
       periodEl.textContent = activeTest.summary;
@@ -499,17 +548,87 @@
       periodEl.textContent = '새 도전 광고(B안)가 처음 노출된 다음 날부터 자동으로 세요. 아직 노출 기록이 없어요.';
     } else if (!result.days) {
       periodEl.classList.add('is-waiting');
-      const liveSummary = adsWithToday.some((a) => a.todayStats?.impressions)
+      const liveSummary = adsWithToday.some((a) => a.todayStats && (a.todayStats.impressions || a.todayStats.liveAt))
         ? ` · 오늘 진행 중 A ${fmtInt(adsWithToday[0].todayStats?.impressions || 0)}회 / B ${fmtInt(adsWithToday[1].todayStats?.impressions || 0)}회 (공식 마감은 내일 아침 반영)`
         : ' · 첫 마감 데이터는 다음 날 아침에 쌓여요.';
-      periodEl.textContent = `${fmtDate(result.start)}부터 2차 비교를 시작해요${liveSummary}`;
+      periodEl.textContent = `${fmtDate(result.start)}부터 2차 비교를 시작해요${liveSummary}${copySuffix}`;
     } else {
       const bothReady = adsWithToday.every((a) => a.impressions >= (activeTest.target || 300));
       periodEl.classList.add(bothReady ? 'is-ready' : 'is-building');
-      periodEl.textContent = `${fmtDate(result.start)} ~ ${fmtDate(result.through)} · ${result.days}일째 · 어제까지 양쪽 기록 ${result.completeDays}일${result.missingDays ? ` (${result.missingDays}일 불완전)` : ''}`;
+      periodEl.textContent = `${fmtDate(result.start)} ~ ${fmtDate(result.through)} · ${result.days}일째 · 어제까지 양쪽 기록 ${result.completeDays}일${result.missingDays ? ` (${result.missingDays}일 불완전)` : ''}${copySuffix}`;
     }
 
-    $('#adAb').replaceChildren(...adsWithToday.map((ad) => abCard(ad, result.days, activeTest)));
+    // 로컬 관리자 환경에서는 당근 오늘 실시간 조회 상태·새로고침 버튼을 함께 제공한다.
+    let liveBar = $('#adDaangnLiveBar');
+    if (localLiveEnabled) {
+      if (!liveBar) {
+        liveBar = el('div', 'ad-ab-head');
+        liveBar.id = 'adDaangnLiveBar';
+        $('#adAb').before(liveBar);
+      }
+      const live = state.daangnLive;
+      const timeText = live.at ? new Date(live.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
+      const statusText = live.loading
+        ? '당근 관리자에서 오늘 진행 중인 실적을 확인하고 있어요…'
+        : live.error
+          ? (timeText ? `오늘 ${timeText} 조회 이후 새로고침에 실패했어요.` : '오늘 실시간 조회에 실패했어요. 버튼을 다시 눌러 주세요.')
+          : timeText
+            ? `당근 오늘 실시간 · ${timeText} 조회`
+            : '버튼을 누르면 당근 오늘 진행 중 실적을 바로 가져와요.';
+      const statusNode = el('span', 'ad-note', statusText);
+      statusNode.setAttribute('role', 'status');
+      const btn = el('button', 'msg-choice', live.loading ? '확인 중…' : '오늘 실적 새로고침');
+      btn.type = 'button';
+      btn.id = 'adDaangnLiveRefresh';
+      btn.disabled = live.loading;
+      btn.onclick = () => loadDaangnToday(true);
+      liveBar.replaceChildren(statusNode, btn);
+      liveBar.hidden = false;
+    } else if (liveBar) {
+      liveBar.hidden = true;
+    }
+
+    // 첫 노출 대기·노출 편중(불균형) 경고: 한쪽만 노출되거나 3배 이상(차이 20회 이상) 쏠릴 때 알린다.
+    let guardText = '';
+    if (!isArchived && adsWithToday.length === 2) {
+      const impA = result.days > 0 ? adsWithToday[0].impressions : (adsWithToday[0].todayStats?.impressions || 0);
+      const impB = result.days > 0 ? adsWithToday[1].impressions : (adsWithToday[1].todayStats?.impressions || 0);
+      const hi = Math.max(impA, impB);
+      const lo = Math.min(impA, impB);
+      if (hi > 0 && lo === 0) {
+        guardText = `한쪽 광고가 아직 첫 노출 전이에요 (A ${fmtInt(impA)}회 · B ${fmtInt(impB)}회). 두 광고 모두 노출이 시작된 뒤 비교해 주세요.`;
+      } else if (lo > 0 && hi / lo >= 3 && hi - lo >= 20) {
+        guardText = `한쪽 광고에 노출이 크게 쏠렸어요 (A ${fmtInt(impA)}회 · B ${fmtInt(impB)}회). 노출 차이가 크면 문구 우열을 단정하기 어려워요.`;
+      }
+    }
+    let guardEl = $('#adAbGuard');
+    if (guardText) {
+      if (!guardEl) {
+        guardEl = el('p', 'ad-gcaution', '');
+        guardEl.id = 'adAbGuard';
+        guardEl.setAttribute('role', 'status');
+        $('#adAb').before(guardEl);
+      }
+      guardEl.textContent = guardText;
+      guardEl.hidden = false;
+    } else if (guardEl) {
+      guardEl.hidden = true;
+    }
+
+    const preview = !isArchived && !result.days && result.start && result.start <= todayIso;
+    $('#adAb').replaceChildren(...adsWithToday.map(ad => {
+      if (!preview) return abCard(ad, result.days, activeTest);
+      const card = abCard({...ad,...ad.todayStats,todayStats:null},0,activeTest);
+      if (!ad.todayStats) {
+        card.querySelectorAll('dd,strong').forEach(node => { node.textContent = '—'; });
+        card.querySelector('.ad-ab-progress').textContent = state.daangnLive.loading ? '당근 오늘 실적을 불러오는 중이에요…' : '아직 오늘 실적을 받지 못했어요.';
+      } else {
+        const atLabel = ad.todayStats.liveAt ? ` (${new Date(ad.todayStats.liveAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 조회)` : '';
+        card.querySelector('.ad-ab-progress').textContent = `오늘 잠정 실적${atLabel} · 마감 후 비교에 반영`;
+      }
+      card.querySelector('.ad-ab-bar').remove();
+      return card;
+    }));
     const startWrap = $('#adAbStart').closest('.ad-ab-start');
     if (startWrap) startWrap.hidden = isArchived;
     $('#adAbStart').value = result.start || '';
@@ -543,14 +662,14 @@
     statusEl.classList.remove('is-waiting', 'is-building', 'is-ready');
     if (!powerSum.impressions) {
       statusEl.classList.add('is-waiting');
-      statusEl.textContent = '새 파워링크 캠페인(3개 그룹 · 문구 A/B 6개)은 비즈머니 충전 후 노출이 시작되면 자동으로 여기에 나란히 비교돼요.';
+      statusEl.textContent = '선택 기간에 저장된 파워링크 노출 기록이 없어요.';
     } else {
       statusEl.classList.add('is-building');
       statusEl.textContent = `선택 기간(${fmtDate(ctx.range.from)} ~ ${fmtDate(ctx.range.to)}) 기준 기존 플레이스 광고와 새 파워링크 성과를 나란히 비교해요.`;
     }
     const items = [
-      { label: 'A', role: 'A · 기존 플레이스 (자동)', title: '퀵스타트_플레이스#1', keep: true, ...placeSum },
-      { label: 'B', role: 'B · 새 파워링크 (키워드·문구 A/B)', title: '구민_파워링크_SNS인사이트_1213 (피부·심장사상충·고양이)', ...powerSum }
+      { label: 'A', role: '플레이스 (자동)', title: '퀵스타트_플레이스#1', keep: true, ...placeSum },
+      { label: 'B', role: '파워링크 (검색)', title: '구민_파워링크_SNS인사이트_1213', ...powerSum }
     ];
     $('#adNaverCampaignCards').replaceChildren(...items.map((ad) => abCard(ad, days, { target: 300, status: 'active' })));
   }
@@ -1131,6 +1250,7 @@
   // 카카오는 DB에 저장된 값을 그대로 읽어 보여 준다(어제까지, 하루 1번 저장).
   function renderKakao(ctx) {
     const status = $('#adKakaoStatus'), kpi = $('#adKakaoKpi'), body = $('#adKakaoBody'), table = $('#adKakaoTable');
+    window.AdKakaoView.renderAB($('#adKakaoAB'), el);
     const k = data().kakao;
     if (!state.loaded) { status.textContent = '카카오 광고 숫자를 불러오는 중이에요…'; kpi.replaceChildren(); body.replaceChildren(); table.replaceChildren(); return; }
     if (k.failed) { status.textContent = '카카오 광고 숫자를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'; kpi.replaceChildren(); body.replaceChildren(); table.replaceChildren(); return; }
@@ -1161,6 +1281,7 @@
   function renderAll() {
     if (!$('#adEfficiency')) return;
     $('#adEfficiency').dataset.platform = state.filters.platform;
+    window.AdBalances?.show(state.filters.platform);
     const googleSelected = state.filters.platform === 'google';
     const kakaoSelected = state.filters.platform === 'kakao';
     $('#adEfficiency').classList.toggle('show-kakao-only', kakaoSelected);
@@ -1173,6 +1294,7 @@
     if ($('#adNaverCampaignSection')) $('#adNaverCampaignSection').hidden = state.filters.platform !== 'naver';
     renderMode();
     const ctx = buildContext();
+    window.AdComparison?.render(state.filters.platform,ctx.range,el);
     renderCrossSummary(ctx);
     // 전체 매체 한눈에 바에 구글 오늘/기간 실적도 바로 채워지도록 백그라운드 1회 로드
     if (ctx.range && state.loaded && state.google.key !== `${ctx.range.from}:${ctx.range.to}` && !state.google.loading) {
@@ -1194,6 +1316,7 @@
     state.abCustom = loadCustomAb();
     state.abStart = savedAbStart();
     renderFilters(); initLogForm();
+    window.AdBalances?.start();
     // 네이버 연결 확인은 광고 효율 메뉴를 처음 열 때만 한다(다른 화면에서 서버 함수를 부르지 않는다).
     // 두 번째부터는 메뉴를 열 때 자세한 값만 새로 불러온다.
     $('#adNav').addEventListener('click', () => { if (!state.naver.checked) { state.naver.checked = true; renderApiStatus(); } else loadNaverDetail(true); });
