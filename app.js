@@ -289,11 +289,40 @@ function getLocalDate() {
   return new Date(now.getTime() - timezoneOffset).toISOString().slice(0, 10);
 }
 
-function api(path, options = {}) {
-  return fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
+// 로그인 확인용 토큰은 약 1시간 뒤 만료된다. 만료되면 저장해 둔 갱신 토큰으로 새로 받고, 받은 새 갱신 토큰을 다시 저장한다.
+let refreshingToken = null;
+function refreshAccessToken() {
+  if (refreshingToken) return refreshingToken;
+  refreshingToken = (async () => {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || sessionStorage.getItem(SESSION_STORAGE_KEY) || 'null'); } catch { saved = null; }
+    if (!saved?.refresh_token || !hasConfig()) return false;
+    try {
+      const auth = await fetch(`${config.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: 'POST',
+        headers: { apikey: config.supabasePublishableKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: saved.refresh_token })
+      });
+      if (!auth.ok) return false;
+      const session = await auth.json();
+      if (!session?.access_token) return false;
+      accessToken = session.access_token;
+      saveSession(session);
+      return true;
+    } catch { return false; }
+  })().finally(() => { refreshingToken = null; });
+  return refreshingToken;
+}
+
+async function api(path, options = {}) {
+  const send = () => fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
     ...options,
     headers: { apikey: config.supabasePublishableKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
+  const response = await send();
+  // 로그인 확인이 만료돼 거절되면 토큰을 새로 받아 한 번만 다시 보낸다.
+  if (response.status === 401 && accessToken && await refreshAccessToken()) return send();
+  return response;
 }
 
 // 서버가 한 번에 주는 행 수(보통 1000)를 넘는 데이터도 빠짐없이 받기 위해 나눠서 불러옴

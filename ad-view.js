@@ -1158,11 +1158,14 @@
   async function invokeFunction(name, body) {
     // 이 컴퓨터의 로컬 서버(tools/local-erp-server.js)로 열었으면 그 서버의 함수를 부른다. 이때는 로그인 토큰도 보내지 않는다.
     const local = name === 'ad-sync-google' ? '' : window.LOCAL_FUNCTIONS_URL;
-    const response = await fetch(`${local || config.supabaseUrl}/functions/v1/${name}`, {
+    const send = () => fetch(`${local || config.supabaseUrl}/functions/v1/${name}`, {
       method: 'POST',
       headers: local ? { 'Content-Type': 'application/json' } : { apikey: config.supabasePublishableKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
+    let response = await send();
+    // 로그인 확인이 만료돼 401이면 토큰을 새로 받아 한 번만 다시 보낸다.
+    if (response.status === 401 && !local && typeof refreshAccessToken === 'function' && await refreshAccessToken()) response = await send();
     let parsed = null;
     try { parsed = await response.json(); } catch { /* 본문 없음 */ }
     return { status: response.status, body: parsed };

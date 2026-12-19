@@ -96,7 +96,8 @@
     try {
       const { status, body } = await invoke('ad-sync-google', { from, to }) || {};
       if (status === 404) return { connected: false, detail: null, message: '구글 광고 연결을 아직 준비하고 있어요.' };
-      if (status === 401 || status === 403) return { connected: false, detail: null, message: '관리자로 로그인한 상태에서 확인해 주세요.' };
+      if (status === 401) return { connected: false, detail: null, message: '로그인이 만료됐어요. 로그아웃 후 다시 로그인해 주세요.' };
+      if (status === 403) return { connected: false, detail: null, message: '관리자로 로그인한 상태에서 확인해 주세요.' };
       if (!body || typeof body !== 'object') return { connected: false, detail: null, message: '구글 광고 연결 상태를 확인하지 못했어요.' };
       if (body.connected === false) return { connected: false, detail: null, message: body.message || '구글 광고가 아직 연결되지 않았어요.' };
       if (!body.detail) return { connected: true, detail: null, message: body.message || '구글 광고를 불러오지 못했어요.' };
